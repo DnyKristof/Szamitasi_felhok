@@ -13,7 +13,7 @@
   szerzok: ("Rózsa Botond", "Második Szerző"),   // ← a második nevet írd át
   targy: "Számítási és tárolási felhők",
   intezmeny: "MSc – Mérnökinformatikus szak",
-  datum: "2026. december",
+  datum: "2026. 12. 08.",
 )
 
 // --- Csomópontok -------------------------------------------------------------

@@ -176,7 +176,7 @@
     }
     for (i, (id, nev)) in savok.enumerate() {
       let y = -i * 1.25
-      rect((-0.2, y - 0.55), (16.4, y + 0.55), fill: if calc.even(i) { p.halvany } else { white }, stroke: none)
+      rect((-0.2, y - 0.55), (17.4, y + 0.55), fill: if calc.even(i) { p.halvany } else { white }, stroke: none)
       content((-0.35, y), text(size: 7pt, weight: "bold", font: "Fira Code", fill: p.sotet, nev), anchor: "east")
       lepes(0, y, 2.0, [VM + cloud-init], p.szurke, id + "-1")
       lepes(2.2, y, 2.4, [growpart · swapoff], p.szurke, id + "-2")
@@ -189,11 +189,16 @@
         lepes(13.2, y, 3.0, [k3s server · join], p.kek, id + "-5", kiemelt: true)
       }
     }
-    let nyil = (stroke: (paint: p.kek, thickness: 0.8pt, dash: "dashed"), mark: (end: "stealth", fill: p.kek, scale: 0.5))
-    line("pmx-5.east", "gcp-5.north", ..nyil)
-    line("pmx-5.east", (rel: (0.6, 0)), (rel: (0, -2.18)), "aws-5.north-west", ..nyil)
-    line((0, 0.85), (16.2, 0.85), stroke: (paint: p.szurke, thickness: 0.5pt), mark: (end: "stealth", fill: p.szurke, scale: 0.5))
-    content((16.2, 1.1), text(size: 6.5pt, fill: p.szurke)[idő (≈ 5–10 perc)], anchor: "east")
+    // „API kész” jelzés: a dobozok mellett, külön sávban vezetett, folytonos nyilak
+    let jc = p.gcp
+    let vonal = (paint: jc, thickness: 1.3pt)
+    let hegy = (end: "stealth", fill: jc, scale: 0.7)
+    line("pmx-5.east", (14.7, 0), (14.7, -0.93), stroke: vonal, mark: hegy)
+    line((14.7, 0), (17.0, 0), (17.0, -2.5), "aws-5.east", stroke: vonal, mark: hegy)
+    circle((14.7, 0), radius: 0.07, fill: jc, stroke: none)
+    content((15.85, 0.12), text(size: 5.8pt, weight: "bold", fill: jc)[API elérhető], anchor: "south")
+    line((0, 0.85), (17.2, 0.85), stroke: (paint: p.szurke, thickness: 0.5pt), mark: (end: "stealth", fill: p.szurke, scale: 0.5))
+    content((17.2, 1.1), text(size: 6.5pt, fill: p.szurke)[idő (≈ 5–10 perc)], anchor: "east")
   })
 }
 

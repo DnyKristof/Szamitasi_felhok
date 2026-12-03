@@ -29,9 +29,6 @@
     if szakasz != none { text(size: 11pt, fill: szin.ts, weight: "bold", tracking: 1.5pt, upper(szakasz)); linebreak() }
     text(size: 25pt, weight: "bold", cim)
   })
-  place(bottom + left, dx: 1.8cm, grid(columns: (2cm, 2cm, 2cm, 2cm), rows: 3pt,
-    rect(width: 100%, height: 3pt, fill: szin.pmx), rect(width: 100%, height: 3pt, fill: szin.gcp),
-    rect(width: 100%, height: 3pt, fill: szin.aws), rect(width: 100%, height: 3pt, fill: szin.ts)))
 }))
 
 #let dia(cim, szakasz: none, body) = page({
@@ -62,9 +59,6 @@
       v(0.4cm)
       text(size: 16pt, fill: white.darken(20%), meta.alcim)
       v(1fr)
-      grid(columns: (2cm, 2cm, 2cm, 2cm), rows: 4pt,
-        rect(width: 100%, height: 4pt, fill: szin.pmx), rect(width: 100%, height: 4pt, fill: szin.gcp),
-        rect(width: 100%, height: 4pt, fill: szin.aws), rect(width: 100%, height: 4pt, fill: szin.ts))
       v(0.5cm)
       text(size: 16pt, weight: "bold", meta.szerzok.join("  ·  "))
       linebreak()
@@ -349,9 +343,6 @@
     v(0.4cm)
     text(size: 18pt, fill: white.darken(25%))[Kérdések?]
     v(1cm)
-    grid(columns: (2.5cm,) * 4, rows: 4pt,
-      rect(width: 100%, height: 4pt, fill: szin.pmx), rect(width: 100%, height: 4pt, fill: szin.gcp),
-      rect(width: 100%, height: 4pt, fill: szin.aws), rect(width: 100%, height: 4pt, fill: szin.ts))
     v(1cm)
     text(size: 16pt, weight: "bold", meta.szerzok.join("  ·  "))
   })
