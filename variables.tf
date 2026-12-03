@@ -231,3 +231,46 @@ variable "oci_vcn_cidr" {
   type    = string
   default = "10.40.0.0/16"
 }
+
+#  Google Cloud 
+variable "enable_gcp" {
+  description = "Create the GCP node; set false to run the cluster without Google Cloud"
+  type        = bool
+  default     = true
+}
+
+variable "gcp_project_id" {
+  type    = string
+  default = ""
+
+  validation {
+    condition     = !var.enable_gcp || var.gcp_project_id != ""
+    error_message = "gcp_project_id is required when enable_gcp = true."
+  }
+}
+
+variable "gcp_region" {
+  type    = string
+  default = "europe-west3"
+}
+
+variable "gcp_zone" {
+  type    = string
+  default = "europe-west3-a"
+}
+
+variable "gcp_machine_type" {
+  description = "e2-micro is Always Free but has 1 GB RAM, too little for a k3s server with etcd"
+  type        = string
+  default     = "e2-medium"
+}
+
+variable "gcp_disk_size_gb" {
+  type    = number
+  default = 30
+}
+
+variable "gcp_subnet_cidr" {
+  type    = string
+  default = "10.50.0.0/24"
+}

@@ -7,7 +7,7 @@ One Terraform stack that creates one VM on each platform. Every VM is a k3s **se
 | `pmx` | Proxmox (`proxmox` node, VM 320, `192.168.1.209`) | `k3s-pmx` | 4 vCPU / 8 GB / 64 GB, amd64 |
 | `aws` | AWS Academy Learner Lab (`us-east-1`) | `k3s-aws` | t3.medium (2 vCPU / 4 GB), amd64 |
 | `oci` | Oracle Cloud Always Free | `k3s-oci` | VM.Standard.A1.Flex 2 OCPU / 12 GB, **arm64** |
-| `gcp` | Google Cloud (todo) | | |
+| `gcp` | Google Cloud (`europe-west3-a`) | `k3s-gcp` | e2-medium (2 vCPU / 4 GB), amd64 |
 
 Terraform only creates the infrastructure. Everything after that happens in cloud-init ([templates/bootstrap.sh.tftpl](templates/bootstrap.sh.tftpl)), which:
 
@@ -58,6 +58,20 @@ Start the lab, then copy the AWS CLI credentials from **AWS Details** into `~/.a
 
 If you get **`Out of host capacity`**, set `oci_availability_domain_index` to 1 or 2 if your region has more than one AD, try again later, or upgrade to PAYG.
 
+### Google Cloud
+The Always Free `e2-micro` has 1 GB RAM, which is too little for a k3s server, so the default is `e2-medium`, paid from the $300 trial credit.
+```bash
+gcloud auth login
+gcloud auth application-default login     # credentials for Terraform
+gcloud projects create k3s-multicloud-$RANDOM
+gcloud billing projects link <project-id> --billing-account=<id from: gcloud billing accounts list>
+gcloud services enable compute.googleapis.com --project=<project-id>
+```
+Set `gcp_project_id` in `terraform.tfvars`.
+
+### Turning platforms off
+`enable_oci = false` / `enable_gcp = false` skips that node and its network. Keep at least 3 nodes for etcd to tolerate one failure.
+
 ## Configure & apply
 
 ```bash
@@ -89,7 +103,6 @@ tailscale status; tailscale ping k3s-pmx    # "via DERP" means a relayed, slow p
 ```
 
 ## Notes
-- **etcd quorum:** with 3 servers, any 1 can be down. When GCP is added there will be 4 servers, and quorum is still 3, so it still tolerates only 1 down.
-- **Secrets in user data:** the Tailscale key and the k3s token are in the cloud-init user data on all three platforms (Proxmox snippet, EC2 user data, OCI metadata) and in the Terraform state. Use an expiring auth key.
+- **etcd quorum:** with 3 servers, any 1 can be down. With 4 servers, quorum is 3, so it still tolerates only 1 down.
+- **Secrets in user data:** the Tailscale key and the k3s token are in the cloud-init user data on every platform (Proxmox snippet, EC2 user data, OCI/GCE metadata) and in the Terraform state. Use an expiring auth key.
 - **Changing cloud-init** only takes effect on first boot. To re-bootstrap a node, replace it, e.g. `terraform apply -replace=aws_instance.aws`. Before that, remove the old node from the cluster (`kubectl delete node k3s-aws`) and from the tailnet.
-- **Adding GCP:** add a `gcp` entry to `local.nodes` in [cloud-init.tf](cloud-init.tf) and create a `gcp.tf` that passes `local.user_data["gcp"]` as the `user-data` metadata.

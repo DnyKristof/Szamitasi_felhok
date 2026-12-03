@@ -3,6 +3,7 @@ output "public_ips" {
     pmx = split("/", var.proxmox_vm.ip)[0]
     aws = aws_instance.aws.public_ip
     oci = one(oci_core_instance.oci[*].public_ip)
+    gcp = one(google_compute_instance.gcp[*].network_interface[0].access_config[0].nat_ip)
   }
 }
 

@@ -1,4 +1,5 @@
 locals {
+  oci_has_config  = fileexists(pathexpand("~/.oci/config"))
   oci_compartment = var.oci_compartment_ocid != "" ? var.oci_compartment_ocid : var.oci_tenancy_ocid
   oci_is_flex     = endswith(var.oci_shape, ".Flex")
 }

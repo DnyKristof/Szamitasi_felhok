@@ -6,6 +6,10 @@ admin_cidr = "203.0.113.7/32" # echo "$(curl -s https://checkip.amazonaws.com)/3
 oci_region       = "eu-frankfurt-1" # must be your HOME region
 oci_tenancy_ocid = "ocid1.tenancy.oc1..aaaa..."
 
+# Google Cloud
+# enable_gcp     = false
+gcp_project_id   = "my-project-123456"
+
 # Optional overrides
 # init_node      = "pmx"
 # k3s_version    = "v1.33.5+k3s1"

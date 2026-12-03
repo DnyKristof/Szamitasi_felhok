@@ -6,11 +6,12 @@ resource "random_password" "k3s_token" {
 locals {
   ssh_keys = [for k in split("\n", trimspace(file(pathexpand(var.ssh_public_key_file)))) : k if trimspace(k) != ""]
 
-  # Every node is a k3s server (control plane + etcd + worker). Add GCP here later.
+  # Every node is a k3s server (control plane + etcd + worker).
   all_nodes = {
     pmx = { hostname = "k3s-pmx", provider = "proxmox", open_host_firewall = false, enabled = true }
     aws = { hostname = "k3s-aws", provider = "aws", open_host_firewall = false, enabled = true }
     oci = { hostname = "k3s-oci", provider = "oci", open_host_firewall = true, enabled = var.enable_oci }
+    gcp = { hostname = "k3s-gcp", provider = "gcp", open_host_firewall = false, enabled = var.enable_gcp }
   }
   nodes = { for k, n in local.all_nodes : k => n if n.enabled }
 

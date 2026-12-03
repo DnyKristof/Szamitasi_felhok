@@ -14,6 +14,10 @@ terraform {
       source  = "oracle/oci"
       version = "~> 7.0"
     }
+    google = {
+      source  = "hashicorp/google"
+      version = "~> 7.0"
+    }
     random = {
       source  = "hashicorp/random"
       version = "~> 3.6"
@@ -51,17 +55,30 @@ provider "aws" {
 }
 
 # The OCI provider fails without valid-looking credentials even if no OCI resources exist,
-# so when OCI is disabled it gets placeholder IDs and a throwaway key (never stored in state).
+# so without ~/.oci/config it gets placeholder IDs and a throwaway key (never stored in state).
 ephemeral "tls_private_key" "oci_placeholder" {
-  count     = var.enable_oci ? 0 : 1
+  count     = local.oci_has_config ? 0 : 1
   algorithm = "RSA"
 }
 
 provider "oci" {
-  config_file_profile = var.enable_oci ? var.oci_config_profile : null
-  region              = var.enable_oci ? var.oci_region : "eu-frankfurt-1"
-  tenancy_ocid        = var.enable_oci ? null : "ocid1.tenancy.oc1..disabled"
-  user_ocid           = var.enable_oci ? null : "ocid1.user.oc1..disabled"
-  fingerprint         = var.enable_oci ? null : "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00"
+  config_file_profile = local.oci_has_config ? var.oci_config_profile : null
+  region              = var.oci_region != "" ? var.oci_region : (local.oci_has_config ? null : "eu-frankfurt-1")
+  tenancy_ocid        = local.oci_has_config ? null : "ocid1.tenancy.oc1..disabled"
+  user_ocid           = local.oci_has_config ? null : "ocid1.user.oc1..disabled"
+  fingerprint         = local.oci_has_config ? null : "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00"
   private_key         = one(ephemeral.tls_private_key.oci_placeholder[*].private_key_pem)
+}
+
+provider "google" {
+  project = var.enable_gcp ? var.gcp_project_id : null
+  region  = var.gcp_region
+  zone    = var.gcp_zone
+  # Without credentials the provider fails even when no GCP resources exist.
+  access_token = var.enable_gcp ? null : "disabled"
+
+  default_labels = {
+    managed-by  = "terraform"
+    k3s-cluster = var.cluster_name
+  }
 }
