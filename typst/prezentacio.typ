@@ -44,7 +44,7 @@
     body
   })
 
-#let ures(v) = if v == none { box(fill: szin.halvany, inset: (x: 8pt, y: 2pt), radius: 2pt, text(fill: szin.szurke)[…]) } else [#v]
+#let ures(v) = if v == none { box(fill: szin.halvany, inset: (x: 8pt, y: 2pt), radius: 2pt, text(fill: szin.szurke)[…]) } else if type(v) == str { v } else { str(v).replace(".", ",") }
 
 // ============================================================================
 //  1. Címdia
@@ -239,10 +239,13 @@
 ]
 
 // ============================================================================
-#dia([Hálózat: késleltetés és jitter], szakasz: "Eredmények")[
+#dia([Hálózat: késleltetés, jitter, áteresztés], szakasz: "Eredmények")[
   #grid(columns: (1fr, 1.6fr), gutter: 1cm, align: horizon,
     align(center, scale(150%, reflow: true, rtt-hoterkep(rtt, hossz: 0.75cm))),
-    scale(145%, reflow: true, vonaldiagram(rtt-idosor, x-cimke: [idő (perc)], y-cimke: [RTT (ms)], w: 11, h: 4.4, hossz: 0.7cm)),
+    scale(145%, reflow: true, vonaldiagram(
+      (("PMX – GCP"): iperf-idosor.at("pmx-gcp"), ("PMX – AWS"): iperf-idosor.at("pmx-aws"), ("GCP – AWS"): iperf-idosor.at("gcp-aws")),
+      x: range(1, 31), x-lepes: 5, jelmagyarazat-koz: 3,
+      x-cimke: [idő (s) – iperf3, overlay], y-cimke: [áteresztés (Mbit/s)], w: 11, h: 4.4, hossz: 0.7cm)),
   )
   #v(0.3cm)
   #set text(size: 14pt)
@@ -305,7 +308,7 @@
 #dia([Összegzés], szakasz: "Konklúzió")[
   #grid(columns: (1fr, 1fr), gutter: 0.8cm, rows: (5.2cm, 5.2cm), row-gutter: 0.6cm,
     kartya([Működik], szin-k: szin.pmx, magassag: 100%)[NAT, eltérő hálózat- és tűzfalmodellek, laborkorlátok – kódként leírva, egy `terraform apply` ≈ 5–10 perc.],
-    kartya([A hálózat dönt], szin-k: szin.kek, magassag: 100%)[Felhőközi RTT #ures(none) ms, jitter #ures(none) ms – megjelenik a vezérlősík írásaiban és a válaszidőben.],
+    kartya([A hálózat dönt], szin-k: szin.kek, magassag: 100%)[Felhőközi RTT #ures(rtt.at("pmx-gcp").avg)–#ures(rtt.at("pmx-aws").avg) ms, jitter < 1 ms – nagy, de kiszámítható késleltetés a vezérlősíkban és a válaszidőben.],
     kartya([Gyors vezérlősík-helyreállás], szin-k: szin.gcp, magassag: 100%)[Leader kiesése után #ures(failover.api-kiesés) s múlva újra van írás – a pod áthelyezése #ures(failover.pod-ujraindulas) s.],
     kartya([Az elhelyezés dönt], szin-k: szin.aws, magassag: 100%)[Web + DB egy felhőben: pgbench #ures(pgbench.P2.lat) → #ures(pgbench.P1.lat) ms. Nagy léptékben: föderáció (Karmada, Liqo).],
   )

@@ -16,7 +16,7 @@
   box(fill: luma(235), inset: (x: 5pt, y: 2pt), outset: (y: 1pt),
     text(fill: szurke, size: 0.85em)[#h(0.6em)…#h(0.6em)])
 } else if type(v) == str { v } else {
-  [#v#if mertekegyseg != "" [#h(0.15em)#mertekegyseg]]
+  [#str(v).replace(".", ",")#if mertekegyseg != "" [#h(0.15em)#mertekegyseg]]
 }
 
 // --- Dokumentum-beállítások --------------------------------------------------
@@ -248,7 +248,7 @@ A klaszter három virtuális gépből áll, szolgáltatónként egyből (@tab-vm
   caption: [A klaszter csomópontjai a Terraform-változók alapértékei szerint. Operációs rendszer: Ubuntu Server 24.04 LTS.],
 ) <tab-vm>
 
-A GCP-gép típusa `e2-medium` (2 vCPU, 4 GB). Az ingyenes `e2-micro` típus 1 GB memóriája kevés egy etcd-t futtató k3s szervernek @gcpe2, ezért a gép a Google Cloud próbaidőszaki kreditjéből fut. Mivel mindhárom node `amd64` architektúrájú, a konténerképeknek nem kell több architektúrát támogatniuk. A rendszer logikai felépítését a @fig-arch mutatja.
+A GCP-gép típusa `e2-medium` (2 vCPU, 4 GB). Az ingyenes `e2-micro` típus 1 GB memóriája kevés egy etcd-t futtató k3s szervernek @gcpe2, ezért a gép a Google Cloud próbaidőszaki kreditjéből fut. Mivel mindhárom node `amd64` architektúrájú, a konténerképeknek nem kell több architektúrát támogatniuk. A három futó gépet a szolgáltatók kezelőfelületén a Mellékletek képernyőképei mutatják (@mell-pmx, @mell-gcp, @mell-aws). A rendszer logikai felépítését a @fig-arch mutatja.
 
 #figure(
   scale(66%, reflow: true, architektura()),
@@ -308,11 +308,11 @@ A node-ok egyetlen leíró térképben (`local.all_nodes`) szerepelnek. Ebből e
 
 == Platformonkénti erőforrások
 
-*Proxmox.* A `proxmox_virtual_environment_vm` erőforrás egy Ubuntu-sablonból (VM 9999) teljes klónt készít (VM 320; 4 vCPU, 8 GB RAM, 64 GB lemez), statikus LAN-címmel. A Proxmox API nem tud cloud-init _snippetet_ feltölteni, ezért a provider ezt SSH-n keresztül írja a `snippets` tartalomtípusú tárolóra. A VM erre a fájlra hivatkozik (`user_data_file_id`).
+*Proxmox.* A `proxmox_virtual_environment_vm` erőforrás egy Ubuntu-sablonból (VM 9999) teljes klónt készít (VM 320; 4 vCPU, 8 GB RAM, 64 GB lemez), statikus LAN-címmel. A Proxmox API nem tud cloud-init _snippetet_ feltölteni, ezért a provider ezt SSH-n keresztül írja a `snippets` tartalomtípusú tárolóra. A VM erre a fájlra hivatkozik (`user_data_file_id`). A létrejött gépet az @mell-pmx mutatja.
 
-*Google Compute Engine.* A `gcp.tf` saját VPC-hálózatot hoz létre automatikus alhálózatok nélkül, egy `10.50.0.0/24` alhálózattal a `europe-west3` régióban, valamint két tűzfalszabályt, amelyek a `k3s` hálózati címkével ellátott példányokra vonatkoznak. A példány `e2-medium` típusú, 30 GB-os `pd-balanced` rendszerlemezzel. Az Ubuntu 24.04 LTS képet a `ubuntu-2404-lts-amd64` képcsalád legfrissebb eleméből választja ki. A cloud-init user data a példány `user-data` metaadat-kulcsába kerül, amelyet az Ubuntu kép cloud-initje az első indításkor feldolgoz. A provider hitelesítése a `gcloud auth application-default login` paranccsal létrehozott alkalmazás-hitelesítő adatokkal történik.
+*Google Compute Engine.* A `gcp.tf` saját VPC-hálózatot hoz létre automatikus alhálózatok nélkül, egy `10.50.0.0/24` alhálózattal a `europe-west3` régióban, valamint két tűzfalszabályt, amelyek a `k3s` hálózati címkével ellátott példányokra vonatkoznak. A példány `e2-medium` típusú, 30 GB-os `pd-balanced` rendszerlemezzel. Az Ubuntu 24.04 LTS képet a `ubuntu-2404-lts-amd64` képcsalád legfrissebb eleméből választja ki. A cloud-init user data a példány `user-data` metaadat-kulcsába kerül, amelyet az Ubuntu kép cloud-initje az első indításkor feldolgoz. A provider hitelesítése a `gcloud auth application-default login` paranccsal létrehozott alkalmazás-hitelesítő adatokkal történik. A futó példányt az @mell-gcp mutatja.
 
-*AWS.* Az `aws.tf` saját VPC-t, publikus alhálózatot, internet-átjárót, útvonaltáblát és biztonsági csoportot hoz létre. Az Ubuntu 24.04 AMI-t egy `aws_ami` adatforrás keresi ki (Canonical tulajdonos, legfrissebb kép). Az `aws_ec2_instance_type_offerings` adatforrás biztosítja, hogy az alhálózat olyan rendelkezésre állási zónába kerüljön, amely kínálja a `t3.medium` típust. A példányon kötelező az IMDSv2 (`http_tokens = "required"`), a gp3 rendszerlemez pedig titkosított.
+*AWS.* Az `aws.tf` saját VPC-t, publikus alhálózatot, internet-átjárót, útvonaltáblát és biztonsági csoportot hoz létre. Az Ubuntu 24.04 AMI-t egy `aws_ami` adatforrás keresi ki (Canonical tulajdonos, legfrissebb kép). Az `aws_ec2_instance_type_offerings` adatforrás biztosítja, hogy az alhálózat olyan rendelkezésre állási zónába kerüljön, amely kínálja a `t3.medium` típust. A példányon kötelező az IMDSv2 (`http_tokens = "required"`), a gp3 rendszerlemez pedig titkosított. A futó példányt az @mell-aws mutatja.
 
 *Tűzfal.* Mindkét nyilvános felhőben csak két bejövő szabály van: SSH az adminisztrátori címtartományból (`admin_cidr`) és UDP 41641 bárhonnan. Utóbbi a Tailscale közvetlen kapcsolataihoz kell, így elkerülhetők a DERP relék. A Kubernetes portjai (6443, 2379–2380, 10250, VXLAN 8472) kívülről nem érhetők el, a forgalom kizárólag a tailneten halad.
 
@@ -387,8 +387,6 @@ A mérések öt fázisban zajlanak (@fig-folyamat). A környezetet minden méré
 = Mérési eredmények <eredmenyek>
 // ============================================================================
 
-#megjegyzes[Megjegyzés.][A szürke mezők (#ertek(none)) és a szaggatott vonalas diagramelemek a még el nem végzett mérések eredményeinek helyét jelölik. Az értékeket az `adatok.typ` fájlban kell megadni, a táblázatok és az ábrák fordításkor automatikusan frissülnek.]
-
 == Telepítés (M0)
 
 A Terraform a teljes környezetet #ertek(telepites.erőforrás) erőforrásból hozza létre. A @tab-telepites a `terraform apply` indításától az egyes node-ok `Ready` állapotáig eltelt időt mutatja. Az init node-on a k3s közvetlenül indul, a csatlakozó node-ok az init node API-jára várnak. Az időpontokat a node-ok naplóiból (cloud-init, k3s, Tailscale), a Proxmox-snippet feltöltési idejéből és a Kubernetes node-objektumok `Ready` feltételéből olvastuk ki. A GCP node egy későbbi, külön `terraform apply` során csatlakozott, ezért az ideje a GCE-példány létrehozásától számít.
@@ -435,11 +433,14 @@ A @tab-rtt a node-párok közötti körülfordulási időt (RTT) és jittert mut
 ) <tab-rtt>
 
 #figure(
-  grid(columns: (1fr, 1.5fr), gutter: 1em, align: horizon,
-    rtt-hoterkep(rtt, hossz: 0.6cm),
-    vonaldiagram(rtt-idosor, x-cimke: [idő (perc)], y-cimke: [RTT (ms)], w: 9, h: 4, hossz: 0.6cm),
+  grid(columns: (1fr, 1.6fr), gutter: 1em, align: horizon,
+    rtt-hoterkep(rtt, hossz: 0.72cm),
+    vonaldiagram(
+      (("PMX – GCP"): iperf-idosor.at("pmx-gcp"), ("PMX – AWS"): iperf-idosor.at("pmx-aws"), ("GCP – AWS"): iperf-idosor.at("gcp-aws")),
+      x: range(1, 31), x-lepes: 5, jelmagyarazat-koz: 3,
+      x-cimke: [idő (s)], y-cimke: [áteresztés (Mbit/s)], w: 9.5, h: 4, hossz: 0.6cm),
   ),
-  caption: [Bal oldalon az átlagos RTT hőtérképe, jobb oldalon az RTT időbeli alakulása 60 perc alatt.],
+  caption: [Bal oldalon az átlagos overlay-RTT hőtérképe (ms). Jobb oldalon a TCP-áteresztés másodpercenként az overlay-en (iperf3, 30 s, a két irány átlaga).],
 ) <fig-rtt>
 
 #figure(
@@ -456,14 +457,14 @@ A @tab-rtt a node-párok közötti körülfordulási időt (RTT) és jittert mut
     ),
     ..par-nevek.map(((k, n)) => {
       let r = iperf.at(k)
-      let oh = if r.overlay != none and r.publikus != none { str(calc.round((1 - r.overlay / r.publikus) * 100, digits: 1)) } else { none }
+      let oh = if r.overlay != none and r.publikus != none { calc.round((1 - r.overlay / r.publikus) * 100, digits: 1) } else { none }
       ([#n], ertek(r.overlay), ertek(r.retr), ertek(r.publikus), ertek(r.retr-publikus), ertek(oh))
     }).flatten(),
   ),
   caption: [TCP áteresztőképesség (iperf3, 4 párhuzamos folyam, 30 s), a két irány átlaga. Az újraküldések a két irány összegei.],
 ) <tab-iperf>
 
-*Megfigyelések.* Az alábbi értékek egyetlen mérési sorozatból származnak (2026. december 3., 18:45 CET), az ismételt mérések még hátravannak. Mindhárom pár közvetlen WireGuard-kapcsolatot épített ki az UDP 41641-es porton, DERP-relére egyik esetben sem volt szükség. Az RTT a földrajzi távolságot követi: a két európai node között 22,5 ms, a transzatlanti párok között 87,4 ms (GCP–AWS) és 119,8 ms (PMX–AWS). A jitter mindenhol 1 ms alatti, és az overlay-en egyetlen csomag sem veszett el. Az overlay RTT-többletköltsége a PMX–GCP és a GCP–AWS páron a mérési pontosságon belül van. A PMX–AWS páron az overlay 5,5 ms-mal lassabb, ami valószínűleg a Tailscale UDP-forgalmának az ICMP-től eltérő útvonalából adódik, nem a titkosításból. A Proxmox node-ról indított publikus pingek 44–46%-a elveszett, miközben ugyanazon az internetkapcsolaton az overlay-forgalom veszteségmentes volt. Ez az otthoni router vagy a szolgáltató ICMP-korlátozására utal (5 csomag/s), ezért a publikus RTT-t a beérkezett válaszokból számoltuk, a veszteséget pedig nem tekintjük valósnak. Az áteresztőképességben az overlay többletköltsége a PMX–GCP páron 2%, a GCP–AWS páron 11%, a PMX–AWS páron 17%. A Proxmox node-ról induló párokon az overlay-en nagyjából kétszer annyi az újraküldés, mint a publikus úton. Valószínű ok a Tailscale kisebb (1280 bájtos) MTU-ja és a felhasználói térben futó WireGuard-implementáció. A leglassabb pár a PMX–AWS (516 Mbit/s, 119,8 ms), és ez egyben a P2 elrendezés adatbázis-forgalmának útvonala is.
+*Megfigyelések.* Az alábbi értékek egyetlen mérési sorozatból származnak (2026. december 3., 18:45 CET), az ismételt mérések még hátravannak. Mindhárom pár közvetlen WireGuard-kapcsolatot épített ki az UDP 41641-es porton, DERP-relére egyik esetben sem volt szükség. Az RTT a földrajzi távolságot követi: a két európai node között 22,5 ms, a transzatlanti párok között 87,4 ms (GCP–AWS) és 119,8 ms (PMX–AWS). A jitter mindenhol 1 ms alatti, és az overlay-en egyetlen csomag sem veszett el. Az overlay RTT-többletköltsége a PMX–GCP és a GCP–AWS páron a mérési pontosságon belül van. A PMX–AWS páron az overlay 5,5 ms-mal lassabb, ami valószínűleg a Tailscale UDP-forgalmának az ICMP-től eltérő útvonalából adódik, nem a titkosításból. A Proxmox node-ról indított publikus pingek 44–46%-a elveszett, miközben ugyanazon az internetkapcsolaton az overlay-forgalom veszteségmentes volt. Ez az otthoni router vagy a szolgáltató ICMP-korlátozására utal (5 csomag/s), ezért a publikus RTT-t a beérkezett válaszokból számoltuk, a veszteséget pedig nem tekintjük valósnak. Az áteresztőképességben az overlay többletköltsége a PMX–GCP páron 2%, a GCP–AWS páron 11%, a PMX–AWS páron 17%. A Proxmox node-ról induló párokon az overlay-en nagyjából kétszer annyi az újraküldés, mint a publikus úton. Valószínű ok a Tailscale kisebb (1280 bájtos) MTU-ja és a felhasználói térben futó WireGuard-implementáció. A leglassabb pár a PMX–AWS (516 Mbit/s, 119,8 ms), és ez egyben a P2 elrendezés adatbázis-forgalmának útvonala is. A @fig-rtt idősora szerint a PMX–GCP pár áteresztése a teljes 30 s alatt 780–880 Mbit/s között marad. A transzatlanti párokon jól látszik a TCP lassú indulása: az első másodpercben 133, illetve 316 Mbit/s, a nagy RTT miatt a torlódási ablak csak lassan nő. A PMX–AWS páron ezen felül többször 430–510 Mbit/s-ra esik vissza az áteresztés, ami összhangban van az ezen a páron mért sok újraküldéssel.
 
 == Kubernetes API és vezérlősík (M4–M6)
 
@@ -598,10 +599,10 @@ A vizsgálatnak több korlátja van:
 = Összegzés <osszegzes>
 // ============================================================================
 
-A beszámolóban három különböző infrastruktúra-szolgáltató (Proxmox VE, Google Compute Engine és AWS) egy-egy virtuális gépéből építettünk egyetlen k3s-alapú Kubernetes-klasztert. A teljes környezetet egyetlen Terraform-projekt hozza létre, a node-ok konfigurálását cloud-init végzi, a csomópontokat pedig Tailscale (WireGuard) overlay köti össze. A megoldás azt mutatja, hogy a technikai akadályok kódként leírva, reprodukálhatóan áthidalhatók. Ilyen akadály a NAT, az eltérő hálózati és tűzfalmodellek, az eltérő képkezelés és metaadat-átadás, valamint az ideiglenes laborhitelesítés. A klaszter egyetlen `terraform apply` paranccsal, a projekt dokumentációja szerint körülbelül 5–10 perc alatt áll fel (mért érték: #ertek(none) perc).
+A beszámolóban három különböző infrastruktúra-szolgáltató (Proxmox VE, Google Compute Engine és AWS) egy-egy virtuális gépéből építettünk egyetlen k3s-alapú Kubernetes-klasztert. A teljes környezetet egyetlen Terraform-projekt hozza létre, a node-ok konfigurálását cloud-init végzi, a csomópontokat pedig Tailscale (WireGuard) overlay köti össze. A megoldás azt mutatja, hogy a technikai akadályok kódként leírva, reprodukálhatóan áthidalhatók. Ilyen akadály a NAT, az eltérő hálózati és tűzfalmodellek, az eltérő képkezelés és metaadat-átadás, valamint az ideiglenes laborhitelesítés. A klaszter egyetlen `terraform apply` paranccsal, a projekt dokumentációja szerint körülbelül 5–10 perc alatt áll fel. A mérésünkben a `terraform apply` #ertek(telepites.apply) perc alatt futott le, és a node-ok #ertek(telepites.pmx-ready)–#ertek(telepites.gcp-ready) perc alatt váltak `Ready` állapotúvá.
 
 A legfontosabb tanulságok:
-- *A hálózat a meghatározó tényező.* A felhőközi RTT (#ertek(none) ms) és jitter (#ertek(none) ms) közvetlenül megjelenik a vezérlősík írásaiban és konzisztens olvasásaiban, valamint az elosztott alkalmazás válaszidejében.
+- *A hálózat a meghatározó tényező.* A felhőközi RTT (#ertek(rtt.at("pmx-gcp").avg)–#ertek(rtt.at("pmx-aws").avg) ms) közvetlenül megjelenik a vezérlősík írásaiban és konzisztens olvasásaiban, valamint az elosztott alkalmazás válaszidejében. A jitter ezzel szemben mindhárom páron 1 ms alatti, így a késleltetés nagy, de jól kiszámítható.
 - *A leader helye számít.* Az etcd-többséget a két európai tag adja, ezért a leader helye és a kliens által használt API-szerver fontosabb, mint a leglassabb tag RTT-je.
 - *A k3s alapértékei türelmesek.* Az 500/5000 ms-os etcd-időzítés transzatlanti RTT mellett is stabil működést tesz lehetővé, cserébe a leader kiesése után legalább 5 s-ig nincs írás.
 - *A vezérlősík gyorsan helyreáll, az alkalmazás lassabban.* A leader kiesése után az írások #ertek(failover.api-kiesés) s múlva ismét sikeresek, a pod áthelyezése viszont #ertek(failover.pod-ujraindulas) s-ig tart.
@@ -614,4 +615,25 @@ Továbbfejlesztési lehetőségként kínálkozik a projektben már meglévő Or
   set text(size: 9.5pt)
   set par(first-line-indent: 0pt, justify: false)
   bibliography("hivatkozasok.bib", title: [Irodalomjegyzék], style: "ieee")
+}
+
+// ============================================================================
+//  MELLÉKLETEK – képernyőképek a futó virtuális gépekről
+// ============================================================================
+#pagebreak()
+#heading(numbering: none)[Mellékletek]
+
+Az alábbi képernyőképek a mérések idején futó három virtuális gépet mutatják a szolgáltatók saját kezelőfelületén. Mindhárom gépet a @megvalositas. fejezetben bemutatott Terraform-projekt hozta létre.
+
+#{
+  counter(figure.where(kind: image)).update(0)
+  set figure(numbering: n => "M" + str(n))
+  let kep(utvonal, felirat) = figure(
+    block(stroke: 0.5pt + luma(160), inset: 2pt, image(utvonal, width: 100%)),
+    caption: felirat,
+  )
+
+  [#kep("pics/proxmox.png", [A `k3s-pmx` virtuális gép (VM 320) a Proxmox VE kezelőfelületén: fut, 4 vCPU, 8 GiB memória, 64 GiB rendszerlemez, statikus LAN-cím.]) <mell-pmx>]
+  [#kep("pics/google_cloud.png", [A `k3s-gcp` példány a Google Cloud konzolon (Compute Engine → VM instances): fut az `europe-west3-a` zónában, belső címe a Terraform által létrehozott `10.50.0.0/24` alhálózatból való.]) <mell-gcp>]
+  [#kep("pics/aws.png", [A `k3s-aws` példány az AWS EC2 konzolon (Learner Lab, `us-east-1`): `Running` állapotú, `t3.medium` típusú.]) <mell-aws>]
 }

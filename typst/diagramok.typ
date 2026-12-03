@@ -28,7 +28,7 @@
   gcp: rgb("#2b2b2b"),
   aws: rgb("#2b2b2b"),
   ts: rgb("#1f3550"),
-  sorozat: (rgb("#1f3550"), rgb("#8c99a8"), rgb("#3d3d3d"), rgb("#c3cad3")),
+  sorozat: (rgb("#1f3550"), rgb("#6f93bf"), rgb("#aab3bd"), rgb("#3d3d3d")),
 )
 #let diagram-tema = state("diagram-tema", "szines")
 #let _paletta() = if diagram-tema.get() == "mono" { mono } else { szin }
@@ -227,10 +227,10 @@
 #let _szep-max(m) = {
   if m <= 0 { return 1 }
   let e = calc.pow(10, calc.floor(calc.log(m)))
-  for k in (1, 2, 2.5, 5, 10) { if k * e >= m { return k * e } }
+  for k in (1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10) { if k * e >= m { return k * e } }
   10 * e
 }
-#let _fmt(v) = if v == none { "" } else if calc.fract(v) == 0 { str(int(v)) } else { str(calc.round(v, digits: 1)) }
+#let _fmt(v) = if v == none { "" } else if calc.fract(v) == 0 { str(int(v)) } else { str(calc.round(v, digits: 1)).replace(".", ",") }
 
 #let _helykitolto(p, w, h, szoveg) = {
   import cetz.draw: *
@@ -321,7 +321,7 @@
             let t = v / vmax
             let c = color.mix((p.halvany, 100% - t * 100%), (p.kek, t * 100%))
             rect(p0, p1, fill: c, stroke: white + 1.5pt)
-            content(mid, text(size: 8pt, weight: "bold", fill: if t > 0.5 { white } else { p.sotet }, _fmt(v) + " ms"))
+            content(mid, text(size: 6.8pt, weight: "bold", fill: if t > 0.5 { white } else { p.sotet }, _fmt(v) + " ms"))
           }
         }
       }
@@ -334,7 +334,7 @@
 // ----------------------------------------------------------------------------
 #let vonaldiagram(
   sorok, x: none, x-cimke: "", y-cimke: "", w: 12, h: 5, hossz: 0.75cm,
-  szinek: auto, n-pont: 12, log-x: false,
+  szinek: auto, n-pont: 12, log-x: false, x-lepes: 1, jelmagyarazat-koz: 2.6,
 ) = context {
   let p = _paletta()
   let szinek = if szinek == auto { p.sorozat } else { szinek }
@@ -355,8 +355,10 @@
       line((0, y), (w, y), stroke: (paint: p.racs, thickness: if i == 0 { 0.9pt } else { 0.4pt }))
       content((-0.15, y), text(size: 6.5pt, fill: p.szurke, _fmt(ymax * i / 5)), anchor: "east")
     }
-    for xv in xs {
-      content((px(xv), -0.15), text(size: 6.5pt, fill: p.szurke, str(xv)), anchor: "north")
+    for (k, xv) in xs.enumerate() {
+      if calc.rem(k, x-lepes) == 0 or k == xs.len() - 1 {
+        content((px(xv), -0.15), text(size: 6.5pt, fill: p.szurke, str(xv)), anchor: "north")
+      }
     }
     content((w / 2, -0.8), text(size: 7pt, fill: p.sotet, x-cimke))
     content((-1.0, h / 2), text(size: 7pt, fill: p.sotet, y-cimke), angle: 90deg)
@@ -369,10 +371,10 @@
       } else {
         let pts = xs.zip(s).map(((xv, yv)) => (px(xv), py(yv)))
         line(..pts, stroke: (paint: c, thickness: 1.4pt))
-        for q in pts { circle(q, radius: 0.07, fill: c, stroke: none) }
+        if pts.len() <= 12 { for q in pts { circle(q, radius: 0.07, fill: c, stroke: none) } }
       }
-      rect((si * 2.6, h + 0.35), (si * 2.6 + 0.5, h + 0.5), fill: c, stroke: none)
-      content((si * 2.6 + 0.65, h + 0.425), text(size: 7pt, fill: p.sotet, nev), anchor: "west")
+      rect((si * jelmagyarazat-koz, h + 0.35), (si * jelmagyarazat-koz + 0.5, h + 0.5), fill: c, stroke: none)
+      content((si * jelmagyarazat-koz + 0.65, h + 0.425), text(size: 7pt, fill: p.sotet, nev), anchor: "west")
     }
     if ures { _helykitolto(p, w, h, [mérési adatok helye – kitöltés: adatok.typ]) }
   })
