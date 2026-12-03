@@ -77,7 +77,7 @@
 }
 
 // ----------------------------------------------------------------------------
-//  2. Topológiák: A (3× server, etcd) vs B (1 server + 2 agent)
+//  2. Topológia: 3 × k3s server, beágyazott etcd
 // ----------------------------------------------------------------------------
 #let _node(p, pos, id, szerep, etcd: false, cp: true, name: none) = {
   import cetz.draw: *
@@ -107,7 +107,7 @@
       content((x0 + 3.5, 5.15), text(size: 9pt, weight: "bold", fill: p.sotet, cim))
       content((x0 + 3.5, 4.7), text(size: 7pt, fill: p.szurke, alcim))
     }
-    panel(0, [„A” topológia – Terraform alapállapot], [3 × k3s server (control plane + etcd + worker)])
+    panel(0, [A klaszter vezérlősíkja], [3 × k3s server (control plane + etcd + worker)])
     _node(p, (1.7, 3.2), "pmx", [server · cluster-init], etcd: true, name: "a1")
     _node(p, (5.3, 3.2), "gcp", [server · join], etcd: true, name: "a2")
     _node(p, (3.5, 1.0), "aws", [server · join], etcd: true, name: "a3")
@@ -116,15 +116,6 @@
     line("a1.south", "a3.west", ..raft)
     line("a2.south", "a3.east", ..raft)
     content((3.5, 3.45), text(size: 6pt, fill: p.szurke)[Raft])
-    panel(8, [„B” topológia – 1 master, 2 worker], [1 × k3s server (SQLite) + 2 × k3s agent])
-    _node(p, (11.5, 3.2), "pmx", [server], etcd: false, name: "b1")
-    _node(p, (9.7, 1.0), "gcp", [agent], cp: false, name: "b2")
-    _node(p, (13.3, 1.0), "aws", [agent], cp: false, name: "b3")
-    let ag = (stroke: (paint: p.kek, thickness: 1pt), mark: (end: "stealth", fill: p.kek, scale: 0.6))
-    line("b2.north", "b1.west", ..ag)
-    line("b3.north", "b1.east", ..ag)
-    content((9.15, 2.55), text(size: 6pt, fill: p.kek)[:6443])
-    content((13.85, 2.55), text(size: 6pt, fill: p.kek)[:6443])
   })
 }
 

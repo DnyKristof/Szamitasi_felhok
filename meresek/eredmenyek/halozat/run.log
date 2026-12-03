@@ -1,0 +1,43 @@
+## M1: ping -c 600 -i 0.2 (overlay and public in parallel, ~2 min)
+ok     ping-pmx-gcp-overlay
+ok     ping-pmx-gcp-public
+ok     ping-gcp-aws-overlay
+ok     ping-gcp-aws-public
+ok     ping-pmx-aws-overlay
+ok     ping-pmx-aws-public
+## M2: tailscale ping
+## M3: iperf3 -t 30 -P 4, both directions (one test at a time)
+iperf3 pmx-gcp overlay fwd (30 s)
+iperf3 pmx-gcp overlay rev (30 s)
+iperf3 pmx-gcp public fwd (30 s)
+iperf3 pmx-gcp public rev (30 s)
+iperf3 pmx-aws overlay fwd (30 s)
+iperf3 pmx-aws overlay rev (30 s)
+iperf3 pmx-aws public fwd (30 s)
+iperf3 pmx-aws public rev (30 s)
+iperf3 gcp-aws overlay fwd (30 s)
+iperf3 gcp-aws overlay rev (30 s)
+iperf3 gcp-aws public fwd (30 s)
+iperf3 gcp-aws public rev (30 s)
+## Summary
+pmx-gcp overlay ping: 600 packets transmitted, 600 received, 0% packet loss, time 120199ms rtt min/avg/max/mdev = 21.594/22.501/24.615/0.362 ms 
+pmx-gcp overlay fwd iperf: 832 Mbit/s, retr 1369
+pmx-gcp overlay rev iperf: 857 Mbit/s, retr 2176
+pmx-gcp public  ping: 600 packets transmitted, 324 received, 46% packet loss, time 122209ms rtt min/avg/max/mdev = 21.988/23.345/26.135/0.987 ms 
+pmx-gcp public fwd iperf: 927 Mbit/s, retr 2
+pmx-gcp public rev iperf: 796 Mbit/s, retr 1853
+pmx-gcp tailscale:       1 via 34.159.101.236:41641
+pmx-aws overlay ping: 600 packets transmitted, 600 received, 0% packet loss, time 120195ms rtt min/avg/max/mdev = 119.171/119.815/123.605/0.276 ms 
+pmx-aws overlay fwd iperf: 521 Mbit/s, retr 5292
+pmx-aws overlay rev iperf: 510 Mbit/s, retr 4215
+pmx-aws public  ping: 600 packets transmitted, 335 received, 44.1667% packet loss, time 122028ms rtt min/avg/max/mdev = 113.635/114.290/115.715/0.284 ms 
+pmx-aws public fwd iperf: 730 Mbit/s, retr 0
+pmx-aws public rev iperf: 518 Mbit/s, retr 4204
+pmx-aws tailscale:       1 via 3.93.80.153:41641
+gcp-aws overlay ping: 600 packets transmitted, 600 received, 0% packet loss, time 120137ms rtt min/avg/max/mdev = 86.719/87.372/100.907/0.679 ms 
+gcp-aws overlay fwd iperf: 733 Mbit/s, retr 2211
+gcp-aws overlay rev iperf: 744 Mbit/s, retr 1965
+gcp-aws public  ping: 600 packets transmitted, 600 received, 0% packet loss, time 120172ms rtt min/avg/max/mdev = 87.027/87.485/101.611/0.647 ms 
+gcp-aws public fwd iperf: 919 Mbit/s, retr 83
+gcp-aws public rev iperf: 750 Mbit/s, retr 4181
+gcp-aws tailscale:       1 via 3.93.80.153:41641

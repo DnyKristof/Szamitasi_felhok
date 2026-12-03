@@ -46,6 +46,24 @@ resource "google_compute_firewall" "tailscale" {
   }
 }
 
+resource "google_compute_firewall" "benchmark" {
+  count         = var.enable_gcp && var.benchmark_access ? 1 : 0
+  name          = "${var.cluster_name}-benchmark"
+  network       = google_compute_network.k3s[0].id
+  description   = "Benchmark: ping and iperf3 from admin and the AWS node"
+  source_ranges = [var.admin_cidr, "${aws_instance.aws.public_ip}/32"]
+  target_tags   = ["k3s"]
+
+  allow {
+    protocol = "icmp"
+  }
+
+  allow {
+    protocol = "tcp"
+    ports    = ["5201"]
+  }
+}
+
 resource "google_compute_instance" "gcp" {
   count        = var.enable_gcp ? 1 : 0
   name         = local.nodes.gcp.hostname

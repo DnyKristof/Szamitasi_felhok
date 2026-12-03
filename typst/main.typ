@@ -157,7 +157,7 @@
 // ============================================================================
 #heading(numbering: none, outlined: false)[Kivonat]
 
-A beszámoló azt vizsgálja, hogy a könnyűsúlyú k3s Kubernetes-disztribúcióval mennyire építhető működőképes klaszter három, egymástól független infrastruktúra-szolgáltató egy-egy virtuális gépéből. A három szolgáltató egy saját üzemeltetésű Proxmox VE hipervizor, a Google Compute Engine (`europe-west3`, Frankfurt) és az Amazon Web Services (AWS Academy Learner Lab, `us-east-1`). A teljes infrastruktúrát egyetlen Terraform-projekt hozza létre. A gépek konfigurálását cloud-init végzi: telepíti a Tailscale-t és a k3s-t. A csomópontok a WireGuard-alapú Tailscale overlay-en kommunikálnak, így a NAT mögötti on-prem gép is egyenrangú tagja a klaszternek. A megvalósított változatban mindhárom node k3s server: egyszerre control plane, beágyazott etcd-tag és worker. Ezt összevetjük az egy masteres, két workeres elrendezéssel. A mérési terv kiterjed a csomópontok közötti késleltetésre és jitterre, az áteresztőképességre, a Kubernetes API válaszidejére, az etcd-metrikákra, egy webalkalmazás és egy PostgreSQL-adatbázis teljesítményére, valamint a hibatűrésre.
+A beszámoló azt vizsgálja, hogy a könnyűsúlyú k3s Kubernetes-disztribúcióval mennyire építhető működőképes klaszter három, egymástól független infrastruktúra-szolgáltató egy-egy virtuális gépéből. A három szolgáltató egy saját üzemeltetésű Proxmox VE hipervizor, a Google Compute Engine (`europe-west3`, Frankfurt) és az Amazon Web Services (AWS Academy Learner Lab, `us-east-1`). A teljes infrastruktúrát egyetlen Terraform-projekt hozza létre. A gépek konfigurálását cloud-init végzi: telepíti a Tailscale-t és a k3s-t. A csomópontok a WireGuard-alapú Tailscale overlay-en kommunikálnak, így a NAT mögötti on-prem gép is egyenrangú tagja a klaszternek. A megvalósított változatban mindhárom node k3s server: egyszerre control plane, beágyazott etcd-tag és worker. A mérések kiterjednek a csomópontok közötti késleltetésre és jitterre, az áteresztőképességre, a Kubernetes API válaszidejére, az etcd-metrikákra, egy webalkalmazás és egy PostgreSQL-adatbázis teljesítményére, valamint a hibatűrésre.
 
 #v(0.5em)
 #par(first-line-indent: 0pt)[*Kulcsszavak:* multi-cloud, Kubernetes, k3s, Terraform, cloud-init, Tailscale, WireGuard, etcd, Raft, késleltetés]
@@ -181,7 +181,7 @@ A munka kérdése ezért kísérleti jellegű: mi történik, ha ezt az ökölsz
 A beszámoló célkitűzései:
 + áttekinteni a multi-cloud Kubernetes, a könnyűsúlyú disztribúciók, az overlay hálózatok és az IaC szakirodalmát;
 + Terraformmal reprodukálhatóan felépíteni egy három szolgáltatóra kiterjedő k3s klasztert Tailscale overlay-jel;
-+ mérésekkel összehasonlítani két vezérlősík-topológiát (A: 3 × server, B: 1 server + 2 agent);
++ mérésekkel jellemezni a háromtagú, beágyazott etcd-t használó vezérlősík viselkedését felhőközi késleltetés mellett;
 + egy webalkalmazás és egy adatbázis példáján megmutatni a pod-elhelyezés hatását.
 
 A felépítés a következő: irodalmi háttér (@irodalom. fejezet), rendszerterv (@terv.), megvalósítás (@megvalositas.), mérési módszertan (@modszertan.), mérési eredmények (@eredmenyek.), végül értékelés (@ertekeles.) és összegzés (@osszegzes. fejezet).
@@ -255,21 +255,18 @@ A GCP-gép típusa `e2-medium` (2 vCPU, 4 GB). Az ingyenes `e2-micro` típus 1 G
   caption: [A multi-cloud k3s klaszter architektúrája: felhőnként egy VM, a node-ok között Tailscale (WireGuard) mesh overlay.],
 ) <fig-arch>
 
-== Vizsgált topológiák
+== A vezérlősík topológiája
 
-A vizsgálat két vezérlősík-elrendezést hasonlít össze (@fig-topo):
-
-- *„A” topológia (3 × server).* A Terraform-projekt ezt hozza létre. Mindhárom node `k3s server`, beágyazott etcd-vel. A `k3s-pmx` indítja a klasztert (`cluster-init`), a másik kettő learnerként csatlakozik, majd szavazó taggá válik. A vezérlősík bármely egy node kiesését túléli, de minden etcd-írás és konzisztens olvasás felhőközi Raft-kommunikációt igényel.
-- *„B” topológia (1 server + 2 agent).* Egyetlen `k3s server` fut SQLite adattárral a Proxmox node-on, a másik két gép `k3s agent`. Nincs konszenzus, az adattár-műveletek lokálisak, de a master egyetlen hibapont (SPOF). Ezt az elrendezést a projekt jelenleg nem állítja elő közvetlenül. A szükséges bővítést a @b-topologia. alfejezet írja le.
+Mindhárom node `k3s server`, beágyazott etcd-vel (@fig-topo). A `k3s-pmx` indítja a klasztert (`cluster-init`), a másik kettő learnerként csatlakozik, majd szavazó taggá válik. A vezérlősík bármely egy node kiesését túléli, de minden etcd-írás és konzisztens olvasás felhőközi Raft-kommunikációt igényel. Minden node egyben worker is, így a munkaterhelés mindhárom gépen futhat.
 
 #figure(
   topologiak(hossz: 0.92cm),
-  caption: [A két vizsgált topológia. Az „A” változatban a három etcd-tag Raft protokollal replikál, a „B” változatban az agentek a master 6443-as portjához csatlakoznak.],
+  caption: [A vezérlősík topológiája: a három etcd-tag Raft protokollal replikál.],
 ) <fig-topo>
 
 == Tesztalkalmazás
 
-A felhasználói szintű hatás mérésére egy szándékosan egyszerű, kétrétegű alkalmazás szolgál. A webapp egy állapotmentes REST API (Python FastAPI, 2 replika), amely kérésenként egy olvasó és minden tizedik kérésnél egy író SQL-lekérdezést futtat. Az adatbázis egy PostgreSQL 16 `StatefulSet` a k3s `local-path` kötetével. Mivel a Terraform-konfiguráció a Traefik ingress-t kikapcsolja (`k3s_disable = ["traefik"]`), a webapp `NodePort` szolgáltatáson érhető el a tailneten keresztül. Az elhelyezést a bootstrap által beállított `topology.kubernetes.io/region` címkékre (`proxmox`, `gcp`, `aws`) épülő `nodeAffinity` szabályok rögzítik. Két elrendezést vizsgálunk. *P1*-ben a webapp és az adatbázis ugyanazon a node-on (AWS) fut. *P2*-ben a webapp az AWS-en, az adatbázis a Proxmox node-on fut, így minden SQL-lekérdezés transzatlanti utat tesz meg. A topológiák és elhelyezések kombinációja négy mérési esetet ad: A-P1, A-P2, B-P1, B-P2.
+A felhasználói szintű hatás mérésére egy szándékosan egyszerű, kétrétegű alkalmazás szolgál (`k8s/demo`). A webapp egy rövid, állapotmentes Python-program, amely webes keretrendszer nélkül, a standard könyvtár `ThreadingHTTPServer` osztályára épül. A forráskód ConfigMapként kerül a `python:3.13-slim` képből induló pod-ba, amely induláskor telepíti a `psycopg` PostgreSQL-klienst és a `prometheus-client` csomagot. A `/` végpont minden kérésnél új adatbázis-kapcsolatot nyit, és egyetlen `INSERT ... RETURNING` utasítással rögzíti a látogatást a `visits` táblában, a kiszolgáló node nevével együtt. Kérésenként tehát pontosan egy írás történik, de a kérés idejébe a kapcsolatfelépítés (TCP és PostgreSQL-hitelesítés) is beleszámít. A `/healthz` végpont a readiness probe-ot szolgálja ki. A `/metrics` végpont Prometheus-formátumban adja a kérésszámlálót (`demo_http_requests_total`) és az adatbázis-műveletek idejének hisztogramját (`demo_db_query_seconds`). A Deployment 3 replikával fut, amelyeket egy `topologySpreadConstraints` szabály lehetőleg node-onként egyre oszt el. Az adatbázis egy egyreplikás PostgreSQL 17 `StatefulSet` (`postgres:17-alpine`), 2 GB-os `local-path` kötettel. Mivel a `local-path` kötet egy node-hoz kötött, egy `nodeSelector` a mindig futó Proxmox node-ra rögzíti. Az adatbázis jelszava kézzel létrehozott Kubernetes Secretben van, így nem kerül a nyilvános tárolóba. Mivel a Terraform-konfiguráció a Traefik ingress-t kikapcsolja (`k3s_disable = ["traefik"]`), a webapp a 30080-as `NodePort` porton érhető el a tailneten keresztül. Az elhelyezést a bootstrap által beállított `cloud` címkék (`proxmox`, `gcp`, `aws`) rögzítik. A mérésekhez két elrendezést vizsgálunk. *P1*-ben a webapp és az adatbázis ugyanazon a node-on (AWS) fut. *P2*-ben a webapp az AWS-en, az adatbázis a Proxmox node-on fut, így minden SQL-lekérdezés és kapcsolatfelépítés transzatlanti utat tesz meg.
 
 // ============================================================================
 = Megvalósítás <megvalositas>
@@ -352,10 +349,6 @@ A három gép párhuzamosan indul. A csatlakozó node-ok a `tailscale ip -4 k3s-
 
 A Tailscale MTU-ja 1280 bájt, így a Flannel VXLAN-fejléce (50 bájt) után a pod-hálózat MTU-ja 1230 bájt. Egy systemd drop-in (`PartOf=tailscaled.service`) gondoskodik arról, hogy a k3s a `tailscaled` újraindulásakor is újrainduljon, mert ilyenkor a VXLAN-eszköz elveszne. Az etcd időzítéseit a konfiguráció nem módosítja, így a k3s 500/5000 ms-os alapértékei érvényesek @k3ssource. A mérés egyik kérdése, hogy ezek a transzatlanti RTT és jitter mellett elegendőek-e a fölösleges leader-választások elkerüléséhez.
 
-== A „B” topológia előállítása <b-topologia>
-
-A projekt minden node-ot szerverként telepít. A „B” topológiához a node-leírást egy `role` mezővel kell bővíteni, és ezt a bootstrap-sablonnak is figyelembe kell vennie. Agent szerepben a `cluster-init` helyett csak a `server` kulcs kerül a konfigurációba, a telepítő pedig `sh -s - agent` paranccsal fut. Az init node-on ekkor a `cluster-init` is elhagyható, így a k3s SQLite adattárral indul. A két topológia így ugyanabból a kódbázisból, egyetlen változó átállításával és a node-ok cseréjével (`terraform apply -replace=...`) állítható elő, ami a mérések összehasonlíthatósága szempontjából lényeges.
-
 == Üzemeltetési és biztonsági megfontolások
 
 Az AWS Academy Learner Lab ideiglenes hitelesítő adatokat ad, és a labor-munkamenet végén leállítja a példányt. Három etcd-tag mellett a klaszter ezt túléli, mert a maradék két tag (PMX és GCP) többséget alkot. A lemezen tárolt Tailscale- és k3s-állapot miatt a node a labor újraindításakor automatikusan visszacsatlakozik. Ez egyben természetes hibatűrési kísérlet is (@hibaturés. alfejezet). A legfontosabb biztonsági kompromisszum, hogy a Tailscale auth kulcs és a k3s token minden platformon a cloud-init user data része (Proxmox snippet, EC2 user data, GCE metaadat), és a Terraform state-ben is megjelenik. A kockázat lejáró auth kulccsal és a state védett tárolásával csökkenthető, összhangban az IaC-irodalom ajánlásaival @rahman2019iac. A cloud-init csak az első indításkor fut, ezért egy node újrakonfigurálásához a gépet le kell cserélni. Előtte a régi node-ot el kell távolítani a klaszterből és a tailnetből is, különben az új gép `k3s-pmx-1` jellegű nevet kapna, és a csatlakozó node-ok rossz eszközt találnának.
@@ -398,7 +391,7 @@ A mérések öt fázisban zajlanak (@fig-folyamat). A környezetet minden méré
 
 == Telepítés (M0)
 
-A Terraform a teljes környezetet #ertek(telepites.erőforrás) erőforrásból hozza létre. A @tab-telepites a `terraform apply` indításától az egyes node-ok `Ready` állapotáig eltelt időt mutatja. Az init node-on a k3s közvetlenül indul, a csatlakozó node-ok az init node API-jára várnak.
+A Terraform a teljes környezetet #ertek(telepites.erőforrás) erőforrásból hozza létre. A @tab-telepites a `terraform apply` indításától az egyes node-ok `Ready` állapotáig eltelt időt mutatja. Az init node-on a k3s közvetlenül indul, a csatlakozó node-ok az init node API-jára várnak. Az időpontokat a node-ok naplóiból (cloud-init, k3s, Tailscale), a Proxmox-snippet feltöltési idejéből és a Kubernetes node-objektumok `Ready` feltételéből olvastuk ki. A GCP node egy későbbi, külön `terraform apply` során csatlakozott, ezért az ideje a GCE-példány létrehozásától számít.
 
 #figure(
   table(
@@ -415,20 +408,30 @@ A Terraform a teljes környezetet #ertek(telepites.erőforrás) erőforrásból 
 
 == Hálózati alapmérések (M1–M3)
 
-A @tab-rtt a node-párok közötti körülfordulási időt (RTT) és jittert mutatja a Tailscale overlay-en, összevetve a publikus IP-n mért értékkel. A különbség az overlay többletköltsége, amely a WireGuard-titkosításból és az esetleges DERP-reléből adódik.
+A @tab-rtt a node-párok közötti körülfordulási időt (RTT) és jittert mutatja két úton mérve: a Tailscale overlay-en (a másik node `100.x` tailnet-címére) és közvetlenül a publikus IP-címre, Tailscale nélkül. A különbség az overlay többletköltsége, amely a WireGuard-titkosításból és az esetleges DERP-reléből adódik. A @tab-iperf ugyanezt a két utat hasonlítja össze TCP-áteresztőképességben.
 
 #let par-nevek = (("pmx-gcp", "PMX – GCP"), ("pmx-aws", "PMX – AWS"), ("gcp-aws", "GCP – AWS"))
+#let ket-szintu-fejlec = (_, y) => if y == 0 { (top: 0.8pt + fekete) } else if y == 1 { (bottom: 0.5pt + fekete) } else { none }
 #figure(
-  table(
-    columns: (1.3fr, 1fr, 1fr, 1fr, 1fr, 1fr, 1fr),
-    align: (left, center, center, center, center, center, center),
-    table.header[Node-pár][min][átlag][max][jitter][publikus][kapcsolat],
+  text(size: 9pt, table(
+    columns: (1.4fr, 1fr, 1fr, 1fr, 1fr, 1fr, 1fr, 1fr, 1fr, 1.1fr),
+    align: (left, center, center, center, center, center, center, center, center, center),
+    stroke: ket-szintu-fejlec,
+    table.header(
+      table.cell(rowspan: 2, align: left + horizon)[Node-pár],
+      table.cell(colspan: 4)[*Tailscale overlay*],
+      table.cell(colspan: 4)[*Publikus IP*],
+      table.cell(rowspan: 2, align: horizon)[Kapcsolat],
+      ..([min], [átlag], [max], [jitter], [min], [átlag], [max], [jitter]),
+    ),
     ..par-nevek.map(((k, n)) => {
-      let r = rtt.at(k)
-      ([#n], ertek(r.min), ertek(r.avg), ertek(r.max), ertek(r.jitter), ertek(rtt-publikus.at(k)), ertek(kapcsolat.at(k)))
+      let o = rtt.at(k)
+      let p = rtt-publikus.at(k)
+      ([#n], ertek(o.min), ertek(o.avg), ertek(o.max), ertek(o.jitter),
+        ertek(p.min), ertek(p.avg), ertek(p.max), ertek(p.jitter), ertek(kapcsolat.at(k)))
     }).flatten(),
-  ),
-  caption: [Körülfordulási idő és jitter a Tailscale overlay-en (ms), páronként 600 minta.],
+  )),
+  caption: [Körülfordulási idő és jitter (ms), páronként és utanként 600 ping. A kapcsolat típusa a Tailscale-útra vonatkozik.],
 ) <tab-rtt>
 
 #figure(
@@ -441,42 +444,45 @@ A @tab-rtt a node-párok közötti körülfordulási időt (RTT) és jittert mut
 
 #figure(
   table(
-    columns: (1.3fr, 1fr, 1fr, 1fr, 1fr),
-    align: (left, center, center, center, center),
-    table.header[Node-pár][overlay (Mbit/s)][publikus (Mbit/s)][overhead (%)][újraküldés],
+    columns: (1.4fr, 1fr, 1fr, 1fr, 1fr, 1.2fr),
+    align: (left, center, center, center, center, center),
+    stroke: ket-szintu-fejlec,
+    table.header(
+      table.cell(rowspan: 2, align: left + horizon)[Node-pár],
+      table.cell(colspan: 2)[*Tailscale overlay*],
+      table.cell(colspan: 2)[*Publikus IP*],
+      table.cell(rowspan: 2, align: horizon)[Overlay-többlet­költség (%)],
+      ..([Mbit/s], [újraküldés], [Mbit/s], [újraküldés]),
+    ),
     ..par-nevek.map(((k, n)) => {
       let r = iperf.at(k)
       let oh = if r.overlay != none and r.publikus != none { str(calc.round((1 - r.overlay / r.publikus) * 100, digits: 1)) } else { none }
-      ([#n], ertek(r.overlay), ertek(r.publikus), ertek(oh), ertek(r.retr))
+      ([#n], ertek(r.overlay), ertek(r.retr), ertek(r.publikus), ertek(r.retr-publikus), ertek(oh))
     }).flatten(),
   ),
-  caption: [TCP áteresztőképesség (iperf3, 4 párhuzamos folyam, 30 s).],
+  caption: [TCP áteresztőképesség (iperf3, 4 párhuzamos folyam, 30 s), a két irány átlaga. Az újraküldések a két irány összegei.],
 ) <tab-iperf>
 
-*Megfigyelések.* #ertek(none) _(Melyik pár a leglassabb? Szükség volt-e DERP-re? Mekkora a WireGuard többletköltsége?)_
+*Megfigyelések.* Az alábbi értékek egyetlen mérési sorozatból származnak (2026. december 3., 18:45 CET), az ismételt mérések még hátravannak. Mindhárom pár közvetlen WireGuard-kapcsolatot épített ki az UDP 41641-es porton, DERP-relére egyik esetben sem volt szükség. Az RTT a földrajzi távolságot követi: a két európai node között 22,5 ms, a transzatlanti párok között 87,4 ms (GCP–AWS) és 119,8 ms (PMX–AWS). A jitter mindenhol 1 ms alatti, és az overlay-en egyetlen csomag sem veszett el. Az overlay RTT-többletköltsége a PMX–GCP és a GCP–AWS páron a mérési pontosságon belül van. A PMX–AWS páron az overlay 5,5 ms-mal lassabb, ami valószínűleg a Tailscale UDP-forgalmának az ICMP-től eltérő útvonalából adódik, nem a titkosításból. A Proxmox node-ról indított publikus pingek 44–46%-a elveszett, miközben ugyanazon az internetkapcsolaton az overlay-forgalom veszteségmentes volt. Ez az otthoni router vagy a szolgáltató ICMP-korlátozására utal (5 csomag/s), ezért a publikus RTT-t a beérkezett válaszokból számoltuk, a veszteséget pedig nem tekintjük valósnak. Az áteresztőképességben az overlay többletköltsége a PMX–GCP páron 2%, a GCP–AWS páron 11%, a PMX–AWS páron 17%. A Proxmox node-ról induló párokon az overlay-en nagyjából kétszer annyi az újraküldés, mint a publikus úton. Valószínű ok a Tailscale kisebb (1280 bájtos) MTU-ja és a felhasználói térben futó WireGuard-implementáció. A leglassabb pár a PMX–AWS (516 Mbit/s, 119,8 ms), és ez egyben a P2 elrendezés adatbázis-forgalmának útvonala is.
 
 == Kubernetes API és vezérlősík (M4–M6)
 
-Az „A” topológiában az írások (CREATE) és az alapértelmezett, konzisztens olvasások (GET, LIST) is az etcd leaderén keresztül futnak, ezért mindkettő függ attól, melyik node-on van a leader, és melyik node API-szerverét kérdezzük. A „B” topológiában az adattár lokális SQLite (@fig-api, @tab-api).
+Az írások (CREATE) és az alapértelmezett, konzisztens olvasások (GET, LIST) is az etcd leaderén keresztül futnak, ezért mindkettő függ attól, melyik node-on van a leader, és melyik node API-szerverét kérdezzük (@fig-api, @tab-api).
 
-#let api-ertekek = ("get", "list", "create").map(m => (api.A.at(m).p50, api.A.at(m).p99, api.B.at(m).p50, api.B.at(m).p99))
+#let api-ertekek = ("get", "list", "create").map(m => (api.at(m).p50, api.at(m).p95, api.at(m).p99))
 #figure(
-  oszlopdiagram(("GET pod", "LIST pods", "CREATE pod"), ("A – p50", "A – p99", "B – p50", "B – p99"), api-ertekek,
+  oszlopdiagram(("GET pod", "LIST pods", "CREATE pod"), ("p50", "p95", "p99"), api-ertekek,
     y-cimke: [késleltetés (ms)], w: 13, h: 3.8, hossz: 0.78cm),
-  caption: [A Kubernetes API kérések késleltetése a két topológiában.],
+  caption: [A Kubernetes API kérések késleltetése.],
 ) <fig-api>
 
 #figure(
   table(
-    columns: (1.5fr, 1fr, 1fr, 1fr, 1fr, 1fr, 1fr),
-    align: (left, center, center, center, center, center, center),
-    stroke: (_, y) => if y == 0 { (top: 0.8pt + fekete) } else if y == 1 { (bottom: 0.5pt + fekete) } else { none },
-    table.header(table.cell(rowspan: 2, align: left + horizon)[Művelet],
-      table.cell(colspan: 3)[„A” (3 × server)], table.cell(colspan: 3)[„B” (1 server)],
-      ..([p50], [p95], [p99], [p50], [p95], [p99]).map(strong)),
+    columns: (1.5fr, 1fr, 1fr, 1fr),
+    align: (left, center, center, center),
+    table.header[Művelet][p50][p95][p99],
     ..(("get", "GET pod"), ("list", "LIST pods"), ("create", "CREATE pod")).map(((m, n)) => (
-      [#n], ertek(api.A.at(m).p50), ertek(api.A.at(m).p95), ertek(api.A.at(m).p99),
-      ertek(api.B.at(m).p50), ertek(api.B.at(m).p95), ertek(api.B.at(m).p99),
+      [#n], ertek(api.at(m).p50), ertek(api.at(m).p95), ertek(api.at(m).p99),
     )).flatten(),
   ),
   caption: [API késleltetés percentilisei (ms).],
@@ -484,27 +490,27 @@ Az „A” topológiában az írások (CREATE) és az alapértelmezett, konziszt
 
 #figure(
   table(
-    columns: (1.6fr, 1fr, 1fr, 1.5fr),
-    align: (left, center, center, left),
-    table.header[Metrika][„A”][„B”][Megjegyzés],
-    [WAL fsync p99 (ms)], ertek(etcd.A.wal-fsync-p99), [n/a], [ajánlott < 10 ms @etcdtuning],
-    [Backend commit p99 (ms)], ertek(etcd.A.commit-p99), [n/a], [ajánlott < 25 ms],
-    [Peer RTT p99 (ms)], ertek(etcd.A.peer-rtt-p99), [n/a], [tagpáronként],
-    [Leader-váltások (24 h)], ertek(etcd.A.leader-valtas), [n/a], [instabilitás jele],
-    [Pod indítás – PMX (s)], ertek(pod-start.A.pmx), ertek(pod-start.B.pmx), [],
-    [Pod indítás – GCP (s)], ertek(pod-start.A.gcp), ertek(pod-start.B.gcp), [],
-    [Pod indítás – AWS (s)], ertek(pod-start.A.aws), ertek(pod-start.B.aws), [],
+    columns: (1.6fr, 1fr, 1.5fr),
+    align: (left, center, left),
+    table.header[Metrika][Érték][Megjegyzés],
+    [WAL fsync p99 (ms)], ertek(etcd.wal-fsync-p99), [ajánlott < 10 ms @etcdtuning],
+    [Backend commit p99 (ms)], ertek(etcd.commit-p99), [ajánlott < 25 ms],
+    [Peer RTT p99 (ms)], ertek(etcd.peer-rtt-p99), [tagpáronként],
+    [Leader-váltások (az első választás után)], ertek(etcd.leader-valtas), [a klaszter kb. 2 órás futása alatt],
+    [Pod indítás – PMX (s)], ertek(pod-start.pmx), [medián, 100 pod],
+    [Pod indítás – GCP (s)], ertek(pod-start.gcp), [medián, 100 pod],
+    [Pod indítás – AWS (s)], ertek(pod-start.aws), [medián, 100 pod],
   ),
-  caption: [Adattár- és ütemezési metrikák. A „B” topológiában (SQLite) az etcd-metrikák nem értelmezettek.],
+  caption: [Adattár- és ütemezési metrikák.],
 ) <tab-etcd>
 
-*Megfigyelések.* #ertek(none) _(Melyik node volt a leader? Mennyivel lassabb a CREATE és a GET az „A” topológiában? Előfordult-e leader-váltás?)_
+*Megfigyelések.* A kéréseket minden node-on a helyi API-szerverhez küldtük (node-onként 200 GET, LIST és CREATE). Az etcd leadere a mérés teljes ideje alatt a Proxmox node volt, és az első választás után egyetlen leader-váltás sem történt. A késleltetés erősen függ attól, melyik node API-szerverét kérdezzük. A GET mediánja a leader node-on 24 ms, a GCP node-on 50 ms, az AWS node-on 146 ms. Ez jól egyezik az @eq-olvasas becsléssel. A leaderen $R_(A L) = 0$, és a 24 ms nagyjából a ReadIndex-hez szükséges PMX–GCP körnek (22,5 ms) felel meg. A GCP node-on ehhez jön még egy PMX–GCP RTT, az AWS node-on pedig egy transzatlanti RTT (119,8 ms). A CREATE mediánja (28 / 55 / 152 ms) alig nagyobb a GET-énél, mert a WAL fsync a leaderen a mérés alatt p99-ben is csak 12 ms volt. Ez valamivel több az ajánlott 10 ms-nál: a Proxmox node lemeze a három közül a leglassabb (a GCP és az AWS node-on 6,5, illetve 7,3 ms). Az összevont p95 és p99 értékeket az AWS node kérései határozzák meg. A pod-indítás a leader node-on 1 s-os mediánnal és 16 s alatt végzett mind a 100 poddal. A GCP és az AWS node-on a medián 19 s, mert ott minden pod-állapotfrissítés a WAN-on át a leaderhez megy, és ezek a gépek kisebbek, megosztott CPU-júk. Az értékek egyetlen mérési sorozatból származnak.
 
 == Alkalmazásszintű mérések (M7–M8)
 
 A k6 terheléses teszt @k6docs eredményeit a @tab-http és a @fig-http foglalja össze. P1-ben az SQL-lekérdezések helyben futnak, P2-ben minden lekérdezés legalább egy transzatlanti RTT-t ad a válaszidőhöz.
 
-#let esetek = ("A-P1", "A-P2", "B-P1", "B-P2")
+#let esetek = ("P1", "P2")
 #figure(
   table(
     columns: (1fr, 1fr, 1fr, 1fr, 1fr, 1fr),
@@ -538,23 +544,25 @@ A k6 terheléses teszt @k6docs eredményeit a @tab-http és a @fig-http foglalja
   caption: [pgbench eredmények (10 kliens, 120 s, TPC-B jellegű terhelés).],
 ) <tab-pgbench>
 
-*Megfigyelések.* #ertek(none) _(Mekkora P2 többletkésleltetése P1-hez képest, és ez hány RTT-nek felel meg?)_
+*Megfigyelések.* A P2 elrendezésben az 1 VU-s medián válaszidő 854 ms, ami nagyjából hét transzatlanti RTT-nek (7 × 119,8 ms ≈ 839 ms) felel meg. A webapp minden kérésnél új adatbázis-kapcsolatot nyit. Egy kérés így a DNS-feloldásból, a TCP-kapcsolat felépítéséből, a PostgreSQL-hitelesítésből és magából az `INSERT`-ből áll, és ezek mind egymás után várnak a hálózatra. A P2 áteresztése 100 VU-ig közel lineárisan nő (99,6 req/s), mert a szűk keresztmetszet a hálózati várakozás, nem a CPU. Váratlan eredmény, hogy P1-ben is 137 ms a medián, holott a webapp és az adatbázis ugyanazon a node-on fut. Ennek oka a DNS. A klaszterben egyetlen CoreDNS-replika fut, a Proxmox node-on, ezért az AWS node podjainak minden névfeloldása (`postgres`) transzatlanti utat tesz meg: a podból mérve 120–220 ms-ot. A k3s alapértelmezett DNS-telepítése tehát nem veszi figyelembe az elhelyezést, és a kapcsolatonként névfeloldó alkalmazásoknál ez a P1 előnyének egy részét elviszi. P1-ben 25 VU felett az áteresztés 74 req/s körül telítődik, a válaszidő pedig a VU-k számával arányosan nő. Itt a `t3.medium` két vCPU-ja a szűk keresztmetszet, mert a k6, a három webapp-replika és a kapcsolatonként új folyamatot indító PostgreSQL is ezen fut. Ezért 50 VU-nál a P1 medián válaszideje (648 ms) már csak kevéssel jobb a P2-énél (862 ms), az áteresztése viszont 29%-kal nagyobb. A pgbench tartós kapcsolatokat használ, ezért a DNS és a kapcsolatfelépítés hatása nélkül mutatja az elhelyezés költségét. P1-ben 1460 TPS-t mértünk 6,6 ms-os átlagos késleltetéssel, P2-ben 11,2 TPS-t 889 ms-mal, ami 130-szoros különbség. Egy TPC-B jellegű tranzakció hét egymás utáni SQL-utasításból áll (BEGIN, három UPDATE, egy SELECT, egy INSERT és END). Mivel 7 × 119,8 ms ≈ 839 ms, a mért érték jól egyezik az @eq-delta becsléssel. Az értékek egyetlen mérési sorozatból származnak.
 
 == Hibatűrés (M9) <hibaturés>
 
-Két hibát vizsgálunk. Az első a Proxmox node hirtelen leállítása, amely a „B” topológiában a master kiesését jelenti. A második az AWS node leállása a Learner Lab munkamenet végén. Mérjük a vezérlősík elérhetetlenségének idejét, a node `NotReady` állapotba kerülésének idejét és az érintett pod-ok újraindulásának idejét. A Kubernetes alapértelmezésben 300 másodperces `tolerationSeconds` értéket ad a `node.kubernetes.io/unreachable` taintre. Ezt a mérés idejére 30 másodpercre csökkentjük.
+A hibát a Proxmox node hirtelen leállításával idézzük elő. Mérjük a vezérlősík elérhetetlenségének idejét, a node `NotReady` állapotba kerülésének idejét és az érintett pod-ok újraindulásának idejét. A Kubernetes alapértelmezésben 300 másodperces `tolerationSeconds` értéket ad a `node.kubernetes.io/unreachable` taintre. Ezt a mérés idejére 30 másodpercre csökkentjük.
 
 #figure(
   table(
-    columns: (2fr, 1fr, 1fr),
-    align: (left, center, center),
-    table.header[Esemény (PMX leállítása)][„A”][„B”],
-    [API kiesés (s)], ertek(failover.A.api-kiesés), ertek(failover.B.api-kiesés),
-    [Node NotReady (s)], ertek(failover.A.node-notready), ertek(failover.B.node-notready),
-    [Pod újraindulás (s)], ertek(failover.A.pod-ujraindulas), ertek(failover.B.pod-ujraindulas),
+    columns: (2fr, 1fr),
+    align: (left, center),
+    table.header[Esemény (PMX leállítása)][Idő (s)],
+    [API kiesés], ertek(failover.api-kiesés),
+    [Node NotReady], ertek(failover.node-notready),
+    [Pod újraindulás], ertek(failover.pod-ujraindulas),
   ),
-  caption: [A Proxmox node leállításának hatása. „B”-ben a master kiesésével az API a node visszatéréséig elérhetetlen.],
+  caption: [A Proxmox node (az etcd leader) leállításának hatása, a leállítástól mérve.],
 ) <tab-failover>
+
+*Megfigyelések.* A Proxmox node-ot (VM 320) a hipervizorról, `qm stop` paranccsal állítottuk le, ami egy áramtalanításnak felel meg. A leállított node volt az etcd leadere. Az írásokat 0,5 s-onként próbáltuk a GCP node API-szerverén keresztül. Az első sikertelen írás 1,0 s-mal, az első újra sikeres 6,2 s-mal a leállítás után történt. Ez jól egyezik a k3s 5 s-os választási időkorlátjával. Az új leader a GCP node lett, így a többség (GCP, AWS) egy transzatlanti RTT-vel tovább működött. A vezérlősík tehát néhány másodperc alatt helyreállt, a node-ot viszont a Kubernetes csak 83,5 s után jelölte elérhetetlennek. A tesztpod (30 s-os `tolerationSeconds`) a leállítás után 118 s-mal lett `Ready` egy másik node-on. Ebből kb. 30 s a tolerancia, a többi az újraütemezés és az indítás. Az alkalmazások számára tehát nem az etcd, hanem a node-hiba észlelése és a pod-kiszorítás határozza meg a kiesés hosszát. A `local-path` kötetű PostgreSQL-pod nem költözhetett át, így az adatbázis a node visszatéréséig nem volt elérhető. Az újraindított VM 26,5 s után ismét `Ready` volt, és automatikusan visszacsatlakozott az etcd-be, a leader azonban a GCP node-on maradt. Az AWS node leállását (a Learner Lab munkamenet végét) külön nem mértük.
 
 // ============================================================================
 = Értékelés <ertekeles>
@@ -571,28 +579,11 @@ Az @eq-olvasas becslésben az $R_"min"$ tag a ReadIndex-hez szükséges heartbea
 
 A kiesések szempontjából fontos különbség, hogy *melyik* tag esik ki. Az AWS-tag kiesése (például a Learner Lab munkamenet végén) után a két európai tag továbbra is többséget alkot, és ha a leader nem az AWS-en volt, a vezérlősík késleltetése érdemben nem változik. Ha viszont az egyik európai tag esik ki, a többség csak az AWS-taggal együtt áll fenn, így $R_"min"$ transzatlanti RTT-vé válik, és az írási késleltetés ugrásszerűen megnő. Ha a kieső tag éppen a leader volt, a többi tag csak a választási időkorlát (k3s-ben 5 s) lejárta után kezd új választást @k3ssource, ezért ennyi ideig az írások biztosan szünetelnek.
 
-A „B” topológiában a vezérlősík adattár-műveletei a lokális SQLite-tól függnek, konszenzus nélkül. A vezérlősík így gyorsabb lehet, ennek ára azonban a magas rendelkezésre állás teljes feladása. Az alkalmazás adatsíkja (pod–pod forgalom) a két topológiában azonos úton halad, ezért az M7–M8 mérésekben a topológia hatása várhatóan kicsi, az elhelyezésé (P1 vs. P2) viszont meghatározó. Ha $n_"SQL"$ a kérésenkénti szekvenciális lekérdezések száma, P2 többletkésleltetése nagyjából:
+Az alkalmazás adatsíkja (pod–pod forgalom) nem a vezérlősíkon át halad, ezért az M7–M8 mérésekben az elhelyezés (P1 vs. P2) a meghatározó. Ha $n_"SQL"$ a kérésenkénti szekvenciális lekérdezések száma, P2 többletkésleltetése nagyjából:
 
 $ Delta t approx n_"SQL" dot R_"AWS–PMX" $ <eq-delta>
 
 Az @eq-delta összefüggésből látszik, hogy a sok egymás utáni lekérdezést futtató (_chatty_) alkalmazások különösen rosszul viselik a felhőközi elhelyezést.
-
-== A két topológia összevetése
-
-#figure(
-  table(
-    columns: (1.3fr, 1.5fr, 1.5fr),
-    align: (left, left, left),
-    table.header[Szempont][„A” – 3 × server][„B” – 1 server + 2 agent],
-    [Vezérlősík rendelkezésre állása], [1 node kiesését tolerálja], [a master kiesése = API leáll],
-    [Írás és konzisztens olvasás], [Raft-kör a leaderen át; a leader helyétől függ], [lokális SQLite],
-    [Leader kiesése], [új választás ≥ 5 s után], [nincs választás, a master visszatéréséig nincs API],
-    [Erőforrásigény], [etcd minden node-on], [kisebb, az agentek könnyűek],
-    [Hálózati érzékenység], [magas; partícióban a kisebbség nem ír], [közepes; az agentek ideiglenesen leválnak],
-    [Terraform-támogatás], [alapértelmezett], [`role` bővítés szükséges],
-  ),
-  caption: [A két topológia kvalitatív összevetése.],
-) <tab-osszevetes>
 
 == Korlátok
 
@@ -613,10 +604,10 @@ A legfontosabb tanulságok:
 - *A hálózat a meghatározó tényező.* A felhőközi RTT (#ertek(none) ms) és jitter (#ertek(none) ms) közvetlenül megjelenik a vezérlősík írásaiban és konzisztens olvasásaiban, valamint az elosztott alkalmazás válaszidejében.
 - *A leader helye számít.* Az etcd-többséget a két európai tag adja, ezért a leader helye és a kliens által használt API-szerver fontosabb, mint a leglassabb tag RTT-je.
 - *A k3s alapértékei türelmesek.* Az 500/5000 ms-os etcd-időzítés transzatlanti RTT mellett is stabil működést tesz lehetővé, cserébe a leader kiesése után legalább 5 s-ig nincs írás.
-- *A topológia kompromisszum.* Az „A” topológia túléli egy node kiesését (API kiesés: #ertek(failover.A.api-kiesés) s), a „B” gyorsabb vezérlősíkot ad, de a master egyetlen hibapont.
-- *Az elhelyezés fontosabb, mint a topológia.* Ha az alkalmazás és az adatbázis egy felhőben fut, a p95 válaszidő #ertek(none) ms-ról #ertek(none) ms-ra csökken.
+- *A vezérlősík gyorsan helyreáll, az alkalmazás lassabban.* A leader kiesése után az írások #ertek(failover.api-kiesés) s múlva ismét sikeresek, a pod áthelyezése viszont #ertek(failover.pod-ujraindulas) s-ig tart.
+- *Az elhelyezés meghatározó.* Ha az adatbázis az alkalmazással egy felhőben fut, a pgbench átlagos tranzakciós ideje #ertek(pgbench.P2.lat) ms-ról #ertek(pgbench.P1.lat) ms-ra csökken.
 
-Továbbfejlesztési lehetőségként kínálkozik a projektben már meglévő Oracle Cloud node bevonása negyedik tagként (`enable_oci = true`). Négy etcd-tag mellett azonban a többség 3, így továbbra is csak egy kiesés tolerálható. További lehetőség a „B” topológia `role` változóval történő beépítése, a replikált tárolás bevezetése, valamint a k3s beépített Tailscale-integrációjának összehasonlítása a jelen megoldással. Nagyobb léptékben és szigorú késleltetési követelmények mellett a klaszterföderáció (Karmada, Liqo) a javasolt irány @karmada @iorio2022liqo.
+Továbbfejlesztési lehetőségként kínálkozik a projektben már meglévő Oracle Cloud node bevonása negyedik tagként (`enable_oci = true`). Négy etcd-tag mellett azonban a többség 3, így továbbra is csak egy kiesés tolerálható. További lehetőség a replikált tárolás bevezetése, valamint a k3s beépített Tailscale-integrációjának összehasonlítása a jelen megoldással. Nagyobb léptékben és szigorú késleltetési követelmények mellett a klaszterföderáció (Karmada, Liqo) a javasolt irány @karmada @iorio2022liqo.
 
 // ============================================================================
 #{

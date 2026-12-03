@@ -1,0 +1,19 @@
+namespace/failover created
+configmap/probe created
+deployment.apps/victim created
+Waiting for deployment "victim" rollout to finish: 0 of 1 updated replicas are available...
+deployment "victim" successfully rolled out
+leader before: k3s-pmx=1
+leader before: k3s-gcp=0
+leader before: k3s-aws=0
+stopping VM 320 (k3s-pmx)
+leader during outage: k3s-gcp=1
+leader during outage: k3s-aws=0
+starting VM 320 again
+generating cloud-init ISO
+node/k3s-pmx condition met
+API outage: first failed write at +1.0 s, writes OK again at +6.2 s (2 failed probes)
+Node NotReady: +83.5 s
+Pod Ready on another node: +118.0 s
+k3s-pmx Ready again 26.5 s after qm start
+namespace "failover" deleted

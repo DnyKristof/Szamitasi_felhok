@@ -1,0 +1,20 @@
+## M5: etcd metrics before
+before k3s-pmx leader=1
+before k3s-gcp leader=0
+before k3s-aws leader=0
+## M4: API latency, 200 x CREATE/GET/LIST per node against its local API server
+namespace/bench created
+api bench on k3s-pmx
+api bench on k3s-gcp
+api bench on k3s-aws
+namespace "bench" deleted
+## M5: etcd metrics after
+after k3s-pmx leader=1
+after k3s-gcp leader=0
+after k3s-aws leader=0
+## M6: pod start, 100 pause pods per node (one node at a time)
+namespace/podstart created
+pod start on k3s-pmx
+pod start on k3s-gcp
+pod start on k3s-aws
+./vezerlosik.sh: line 55: syntax error near unexpected token `done'

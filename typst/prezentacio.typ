@@ -81,7 +81,7 @@
     kartya([Célok], szin-k: szin.ts)[
       + Irodalmi áttekintés: multi-cloud, k3s, overlay hálózatok
       + Klaszter Terraformmal: *k3s + Tailscale*, cloud-init
-      + Két topológia mérése:\ *A:* 3 × master+worker \ *B:* 1 master + 2 worker
+      + Mérések: hálózat, vezérlősík, alkalmazás, hibatűrés
       + Webapp + PostgreSQL: az elhelyezés hatása
     ],
   )
@@ -150,13 +150,10 @@
 ]
 
 // ============================================================================
-#dia([Két vizsgált topológia], szakasz: "Rendszerterv")[
+#dia([Vezérlősík: 3 × k3s server], szakasz: "Rendszerterv")[
   #align(center, scale(165%, reflow: true, topologiak()))
   #v(0.3cm)
-  #grid(columns: (1fr, 1fr), gutter: 1cm,
-    [*A:* HA vezérlősík, 1 node kiesését túléli – de minden írás felhőközi Raft-kör.],
-    [*B:* lokális SQLite-írás, egyszerű – de a master *egyetlen hibapont*.],
-  )
+  #align(center)[HA vezérlősík, 1 node kiesését túléli – de minden írás felhőközi Raft-kör.]
 ]
 
 // ============================================================================
@@ -207,13 +204,7 @@
 
 // ============================================================================
 #dia([Üzemeltetés és biztonság], szakasz: "Megvalósítás")[
-  #grid(columns: (1fr, 1fr, 1fr), gutter: 0.8cm, rows: 10.5cm,
-    kartya([„B” topológia], szin-k: szin.kek, magassag: 100%)[
-      - A Terraform alapból *3 × server*
-      - „B”-hez: `role` mező a node-leírásban
-      - agent: `sh -s - agent`, nincs `cluster-init`
-      - Csere: `terraform apply -replace=...`
-    ],
+  #grid(columns: (1fr, 1fr), gutter: 0.8cm, rows: 10.5cm,
     kartya([Learner Lab = hibateszt], szin-k: szin.aws, magassag: 100%)[
       - Munkamenet vége → AWS node leáll
       - A többség megmarad (PMX + GCP)
@@ -233,8 +224,8 @@
   #v(0.6cm)
   #grid(columns: (1fr, 1fr), gutter: 1cm,
     kartya([Alkalmazás], szin-k: szin.aws)[
-      - *webapp:* FastAPI REST, 2 replika
-      - *db:* PostgreSQL 16 StatefulSet, local-path PV
+      - *webapp:* Python `http.server`, 3 replika, `/metrics`
+      - *db:* PostgreSQL 17 StatefulSet, local-path PV
       - *P1:* web + DB ugyanazon node-on (AWS)
       - *P2:* web AWS-en, DB a Proxmoxon
     ],
@@ -266,24 +257,24 @@
 
 // ============================================================================
 #dia([Vezérlősík: Kubernetes API késleltetés], szakasz: "Eredmények")[
-  #let api-ertekek = ("get", "list", "create").map(m => (api.A.at(m).p50, api.A.at(m).p99, api.B.at(m).p50, api.B.at(m).p99))
+  #let api-ertekek = ("get", "list", "create").map(m => (api.at(m).p50, api.at(m).p95, api.at(m).p99))
   #grid(columns: (1.7fr, 1fr), gutter: 1cm, align: horizon,
-    scale(150%, reflow: true, oszlopdiagram(("GET pod", "LIST pods", "CREATE pod"), ("A – p50", "A – p99", "B – p50", "B – p99"), api-ertekek,
+    scale(150%, reflow: true, oszlopdiagram(("GET pod", "LIST pods", "CREATE pod"), ("p50", "p95", "p99"), api-ertekek,
       y-cimke: [késleltetés (ms)], w: 16, h: 7.5, hossz: 0.66cm)),
-    kartya([etcd („A”)], szin-k: szin.gcp)[
-      WAL fsync p99: #ures(etcd.A.wal-fsync-p99) ms \
-      commit p99: #ures(etcd.A.commit-p99) ms \
-      peer RTT p99: #ures(etcd.A.peer-rtt-p99) ms \
-      leader-váltás: #ures(etcd.A.leader-valtas)
+    kartya([etcd], szin-k: szin.gcp)[
+      WAL fsync p99: #ures(etcd.wal-fsync-p99) ms \
+      commit p99: #ures(etcd.commit-p99) ms \
+      peer RTT p99: #ures(etcd.peer-rtt-p99) ms \
+      leader-váltás: #ures(etcd.leader-valtas)
       #v(0.6em)
-      #text(size: 12pt, fill: szin.szurke)[Várakozás: „A”-ban CREATE és GET is ≥ 1 PMX–GCP RTT; az AWS API-szerverén vagy AWS-leaderrel ≥ 1 transzatlanti RTT.]
+      #text(size: 12pt, fill: szin.szurke)[Várakozás: CREATE és GET is ≥ 1 PMX–GCP RTT; az AWS API-szerverén vagy AWS-leaderrel ≥ 1 transzatlanti RTT.]
     ],
   )
 ]
 
 // ============================================================================
 #dia([Alkalmazás: webapp + PostgreSQL], szakasz: "Eredmények")[
-  #let esetek = ("A-P1", "A-P2", "B-P1", "B-P2")
+  #let esetek = ("P1", "P2")
   #grid(columns: (1fr, 1fr), gutter: 1cm, align: horizon,
     scale(150%, reflow: true, oszlopdiagram(esetek, ("p50", "p95", "p99"), esetek.map(e => (http.at(e).p50, http.at(e).p95, http.at(e).p99)),
       y-cimke: [válaszidő (ms)], w: 12, h: 7, hossz: 0.66cm, szinek: (szin.pmx, szin.kek, szin.gcp))),
@@ -296,32 +287,17 @@
 // ============================================================================
 #dia([Hibatűrés: a Proxmox node leállítása], szakasz: "Eredmények")[
   #grid(columns: (1.4fr, 1fr), gutter: 1cm, align: horizon,
-    scale(150%, reflow: true, oszlopdiagram(("API kiesés", "NotReady", "pod újraindulás"), ("„A”", "„B”"),
+    scale(150%, reflow: true, oszlopdiagram(("API kiesés", "NotReady", "pod újraindulás"), ("idő a leállítástól",),
       (
-        (failover.A.api-kiesés, failover.B.api-kiesés),
-        (failover.A.node-notready, failover.B.node-notready),
-        (failover.A.pod-ujraindulas, failover.B.pod-ujraindulas),
-      ), y-cimke: [idő (s)], w: 14, h: 7.5, hossz: 0.66cm, szinek: (szin.kek, szin.gcp), szellem-max: 60)),
+        (failover.api-kiesés,),
+        (failover.node-notready,),
+        (failover.pod-ujraindulas,),
+      ), y-cimke: [idő (s)], w: 14, h: 7.5, hossz: 0.66cm, szinek: (szin.kek,), szellem-max: 60)),
     [
-      - *„A”:* a maradék 2 etcd-tag többséget alkot; ha a leader esett ki, új választás ≥ 5 s után (k3s)
-      - *„B”:* a master kiesésével az API a node visszatéréséig elérhetetlen; a futó pod-ok tovább szolgálnak
+      - A maradék 2 etcd-tag többséget alkot; a leader kiesése után új választás ≥ 5 s után (k3s)
+      - A node-hiba észlelése és a pod-kiszorítás határozza meg az alkalmazás kiesését
       - A `local-path` kötet node-hoz kötött → DB failoverhez replikáció kell
     ],
-  )
-]
-
-// ============================================================================
-#dia([Összevetés], szakasz: "Értékelés")[
-  #set text(size: 15pt)
-  #table(
-    columns: (1.2fr, 1.5fr, 1.5fr), inset: 10pt, stroke: none,
-    fill: (_, y) => if y == 0 { szin.kek } else if calc.odd(y) { szin.halvany } else { white },
-    table.header(..([Szempont], [„A” – 3 × master+worker], [„B” – 1 master + 2 worker]).map(c => text(fill: white, weight: "bold", c))),
-    [Rendelkezésre állás], [1 node kiesését tolerálja], [master = SPOF],
-    [Írási késleltetés], [felhőközi Raft-kör], [lokális SQLite],
-    [Erőforrásigény], [etcd minden node-on], [kisebb],
-    [Hálózati érzékenység], [magas (kvórum)], [közepes],
-    [Javasolt], [HA, alacsony RTT], [labor, fejlesztés, olcsó],
   )
 ]
 
@@ -330,8 +306,8 @@
   #grid(columns: (1fr, 1fr), gutter: 0.8cm, rows: (5.2cm, 5.2cm), row-gutter: 0.6cm,
     kartya([Működik], szin-k: szin.pmx, magassag: 100%)[NAT, eltérő hálózat- és tűzfalmodellek, laborkorlátok – kódként leírva, egy `terraform apply` ≈ 5–10 perc.],
     kartya([A hálózat dönt], szin-k: szin.kek, magassag: 100%)[Felhőközi RTT #ures(none) ms, jitter #ures(none) ms – megjelenik a vezérlősík írásaiban és a válaszidőben.],
-    kartya([Topológia = kompromisszum], szin-k: szin.gcp, magassag: 100%)[„A” HA-t ad, „B” gyorsabb írást – de SPOF.],
-    kartya([Elhelyezés > topológia], szin-k: szin.aws, magassag: 100%)[Web + DB egy felhőben: p95 #ures(none) → #ures(none) ms. Nagy léptékben: föderáció (Karmada, Liqo).],
+    kartya([Gyors vezérlősík-helyreállás], szin-k: szin.gcp, magassag: 100%)[Leader kiesése után #ures(failover.api-kiesés) s múlva újra van írás – a pod áthelyezése #ures(failover.pod-ujraindulas) s.],
+    kartya([Az elhelyezés dönt], szin-k: szin.aws, magassag: 100%)[Web + DB egy felhőben: pgbench #ures(pgbench.P2.lat) → #ures(pgbench.P1.lat) ms. Nagy léptékben: föderáció (Karmada, Liqo).],
   )
 ]
 

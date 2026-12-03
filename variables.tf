@@ -44,6 +44,12 @@ variable "admin_cidr" {
   }
 }
 
+variable "benchmark_access" {
+  description = "Allow ICMP echo and iperf3 (TCP 5201) to the cloud nodes' public IPs from admin_cidr and the other cloud node, for overlay-vs-public measurements"
+  type        = bool
+  default     = false
+}
+
 #  Tailscale 
 variable "tailscale_auth_key" {
   description = "Reusable Tailscale auth key (tskey-auth-...)"

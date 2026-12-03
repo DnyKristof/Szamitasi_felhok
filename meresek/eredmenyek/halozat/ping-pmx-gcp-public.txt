@@ -1,0 +1,5 @@
+PING 34.159.101.236 (34.159.101.236) 56(84) bytes of data.
+
+--- 34.159.101.236 ping statistics ---
+600 packets transmitted, 324 received, 46% packet loss, time 122209ms
+rtt min/avg/max/mdev = 21.988/23.345/26.135/0.987 ms

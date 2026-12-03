@@ -10,7 +10,7 @@
 #let meta = (
   cim: "Multi-cloud Kubernetes klaszter kialakítása és mérése",
   alcim: "k3s, Tailscale és három felhő: Proxmox VE – Google Cloud – AWS",
-  szerzok: ("Rózsa Botond", "Második Szerző"),   // ← a második nevet írd át
+  szerzok: ("Rózsa Botond", "Danyi Kristóf"),
   targy: "Számítási és tárolási felhők",
   intezmeny: "MSc – Mérnökinformatikus szak",
   datum: "2026. 12. 08.",
@@ -26,17 +26,19 @@
 // --- 1. Hálózat: ICMP RTT a Tailscale overlay-en (ms) -------------------------
 //  pár: (átlag, min, max, jitter=mdev)
 #let rtt = (
-  "pmx-gcp": (avg: none, min: none, max: none, jitter: none),
-  "pmx-aws": (avg: none, min: none, max: none, jitter: none),
-  "gcp-aws": (avg: none, min: none, max: none, jitter: none),
+  "pmx-gcp": (avg: 22.5, min: 21.6, max: 24.6, jitter: 0.36),
+  "pmx-aws": (avg: 119.8, min: 119.2, max: 123.6, jitter: 0.28),
+  "gcp-aws": (avg: 87.4, min: 86.7, max: 100.9, jitter: 0.68),
 )
 // ugyanez publikus IP-n (Tailscale nélkül) – az overlay többletköltségéhez
 #let rtt-publikus = (
-  "pmx-gcp": none, "pmx-aws": none, "gcp-aws": none,
+  "pmx-gcp": (avg: 23.3, min: 22.0, max: 26.1, jitter: 0.99),
+  "pmx-aws": (avg: 114.3, min: 113.6, max: 115.7, jitter: 0.28),
+  "gcp-aws": (avg: 87.5, min: 87.0, max: 101.6, jitter: 0.65),
 )
 // kapcsolat típusa: "direct" vagy "DERP" (tailscale status / tailscale ping)
 #let kapcsolat = (
-  "pmx-gcp": none, "pmx-aws": none, "gcp-aws": none,
+  "pmx-gcp": "direct", "pmx-aws": "direct", "gcp-aws": "direct",
 )
 
 // RTT idősor (ms), pl. 60 perc, percenként egy átlag. none → helykitöltő
@@ -47,72 +49,57 @@
 )
 
 // --- 2. Áteresztőképesség: iperf3 TCP (Mbit/s) --------------------------------
+//  a két irány átlaga; retr = újraküldések, két irány összesen
 #let iperf = (
-  "pmx-gcp": (overlay: none, publikus: none, retr: none),
-  "pmx-aws": (overlay: none, publikus: none, retr: none),
-  "gcp-aws": (overlay: none, publikus: none, retr: none),
+  "pmx-gcp": (overlay: 845.1, publikus: 862.2, retr: 3545, retr-publikus: 1855),
+  "pmx-aws": (overlay: 516.3, publikus: 624.8, retr: 9507, retr-publikus: 4204),
+  "gcp-aws": (overlay: 739.1, publikus: 834.6, retr: 4176, retr-publikus: 4264),
 )
 
 // --- 3. Kubernetes API késleltetés (ms) --------------------------------------
-//  A = 3× (server+agent egy node-on, beágyazott etcd)
-//  B = 1 server + 2 agent (kine / SQLite)
+//  kliensoldali mérés, node-onként 200 kérés a helyi API-szerverre, 3 node összevonva (n = 600)
 #let api = (
-  A: (
-    get:    (p50: none, p95: none, p99: none),
-    list:   (p50: none, p95: none, p99: none),
-    create: (p50: none, p95: none, p99: none),
-  ),
-  B: (
-    get:    (p50: none, p95: none, p99: none),
-    list:   (p50: none, p95: none, p99: none),
-    create: (p50: none, p95: none, p99: none),
-  ),
+  get:    (p50: 49.9, p95: 287.5, p99: 289.7),
+  list:   (p50: 68.7, p95: 287.8, p99: 302.1),
+  create: (p50: 55.5, p95: 153.8, p99: 252.0),
 )
 
-// --- 4. etcd / datastore metrikák (ms) ----------------------------------------
-#let etcd = (
-  A: (wal-fsync-p99: none, commit-p99: none, peer-rtt-p99: none, leader-valtas: none),
-  B: (wal-fsync-p99: none, commit-p99: none, peer-rtt-p99: none, leader-valtas: none),
-)
+// --- 4. etcd metrikák (ms) ---------------------------------------------------
+//  a leader (PMX) értékei az M4 mérés ablakában; peer RTT: leader → GCP / AWS (2×-es hisztogram-vödrök)
+#let etcd = (wal-fsync-p99: 12.2, commit-p99: 6.6, peer-rtt-p99: "≈101 / ≈405", leader-valtas: 0)
 
 // --- 5. Pod indítási idő (s): ütemezéstől Ready állapotig ---------------------
-#let pod-start = (
-  A: (pmx: none, gcp: none, aws: none),
-  B: (pmx: none, gcp: none, aws: none),
-)
+//  medián, node-onként 100 pause pod
+#let pod-start = (pmx: 1.0, gcp: 19.0, aws: 19.0)
 
 // --- 6. Alkalmazás: webapp + PostgreSQL, k6 terheléses teszt -------------------
 //  P1 = web és DB ugyanazon a node-on, P2 = web és DB különböző felhőben
 #let http = (
-  "A-P1": (p50: none, p95: none, p99: none, rps: none, hiba: none),
-  "A-P2": (p50: none, p95: none, p99: none, rps: none, hiba: none),
-  "B-P1": (p50: none, p95: none, p99: none, rps: none, hiba: none),
-  "B-P2": (p50: none, p95: none, p99: none, rps: none, hiba: none),
+  "P1": (p50: 647.7, p95: 1049.6, p99: 1201.8, rps: 73.9, hiba: 0),
+  "P2": (p50: 861.7, p95: 896.8, p99: 1088.9, rps: 57.3, hiba: 0),
 )
 
 // áteresztés a párhuzamos virtuális felhasználók (VU) függvényében (req/s)
 #let vu-szintek = (1, 5, 10, 25, 50, 100)
 #let skala = (
-  "A-P1": none, "A-P2": none, "B-P1": none, "B-P2": none,
+  "P1": (7.2, 35.0, 66.4, 73.7, 74.0, 72.8),
+  "P2": (1.2, 5.8, 11.6, 28.2, 55.3, 99.6),
 )
 
 // --- 7. pgbench (TPS és átlagos késleltetés ms) ------------------------------
 #let pgbench = (
-  "P1": (tps: none, lat: none),
-  "P2": (tps: none, lat: none),
+  "P1": (tps: 1459.9, lat: 6.6),
+  "P2": (tps: 11.2, lat: 888.6),
 )
 
-// --- 8. Hibatűrés: egy node leállítása (s) -----------------------------------
-#let failover = (
-  A: (api-kiesés: none, node-notready: none, pod-ujraindulas: none),
-  B: (api-kiesés: none, node-notready: none, pod-ujraindulas: none),
-)
+// --- 8. Hibatűrés: a Proxmox node (etcd leader) leállítása (s) ------------------
+#let failover = (api-kiesés: 6.2, node-notready: 83.5, pod-ujraindulas: 118.0)
 
 // --- 0. Telepítés: terraform apply → minden node Ready (perc) -------------------
 #let telepites = (
-  apply: none,        // a terraform apply futásideje (erőforrások létrehozása)
-  pmx-ready: none,    // a k3s-pmx node Ready állapotba kerülése az apply kezdetétől
-  gcp-ready: none,
-  aws-ready: none,
-  erőforrás: none,    // a terraform plan szerint létrehozott erőforrások száma (db)
+  apply: 0.6,         // a terraform apply futásideje (erőforrások létrehozása)
+  pmx-ready: 0.8,     // a k3s-pmx node Ready állapotba kerülése az apply kezdetétől
+  gcp-ready: 3.1,     // külön apply-jal került be, a GCE-példány létrehozásától mérve
+  aws-ready: 3.0,
+  erőforrás: 23,     // a terraform plan szerint létrehozott erőforrások száma (db)
 )

@@ -1,0 +1,2 @@
+pong from k3s-aws (100.108.188.8) via 3.93.80.153:41641 in 119ms
+100.108.188.8    k3s-aws                  danyi.kristof1998@  linux    active; direct 3.93.80.153:41641, tx 72721912 rx 48751848     

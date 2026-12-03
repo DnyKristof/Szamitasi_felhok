@@ -1,0 +1,5 @@
+PING 3.93.80.153 (3.93.80.153) 56(84) bytes of data.
+
+--- 3.93.80.153 ping statistics ---
+600 packets transmitted, 600 received, 0% packet loss, time 120172ms
+rtt min/avg/max/mdev = 87.027/87.485/101.611/0.647 ms

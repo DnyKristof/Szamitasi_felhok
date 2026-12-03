@@ -1,0 +1,5 @@
+PING 100.108.188.8 (100.108.188.8) 56(84) bytes of data.
+
+--- 100.108.188.8 ping statistics ---
+600 packets transmitted, 600 received, 0% packet loss, time 120195ms
+rtt min/avg/max/mdev = 119.171/119.815/123.605/0.276 ms

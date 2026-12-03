@@ -1,0 +1,2 @@
+pong from k3s-gcp (100.117.163.104) via 34.159.101.236:41641 in 22ms
+100.117.163.104  k3s-gcp                  danyi.kristof1998@  linux    active; direct 34.159.101.236:41641, tx 40092348 rx 23024372  

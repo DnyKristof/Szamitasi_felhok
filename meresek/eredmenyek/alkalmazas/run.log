@@ -1,0 +1,142 @@
+## A-P2
+placing DB on proxmox, web app on aws
+deployment.apps/demo-app patched
+service/demo-app patched
+pod/postgres-0 condition met
+deployment.apps/demo-app restarted
+Waiting for deployment spec update to be observed...
+Waiting for deployment "demo-app" rollout to finish: 0 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 0 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 0 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "demo-app" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "demo-app" rollout to finish: 1 old replicas are pending termination...
+deployment "demo-app" successfully rolled out
+  demo-app-57df8b7564-6xbqb 1/1 k3s-gcp
+  demo-app-57df8b7564-rb7kr 1/1 k3s-aws
+  demo-app-57df8b7564-rdbxq 1/1 k3s-aws
+  demo-app-f7fbf657c-24zlh 1/1 k3s-aws
+  demo-app-f7fbf657c-hqnmk 1/1 k3s-aws
+  demo-app-f7fbf657c-m4db2 1/1 k3s-aws
+  postgres-0 1/1 k3s-pmx
+## M7 A-P2: throughput per VU level (30 s each)
+k6 A-P2: 1 VU, 30s
+  p50 854 ms, p99 883 ms, 1.2 req/s, failed 0%
+k6 A-P2: 5 VU, 30s
+  p50 861 ms, p99 916 ms, 5.8 req/s, failed 0%
+k6 A-P2: 10 VU, 30s
+  p50 859 ms, p99 910 ms, 11.6 req/s, failed 0%
+k6 A-P2: 25 VU, 30s
+  p50 861 ms, p99 1093 ms, 28.2 req/s, failed 0%
+k6 A-P2: 50 VU, 30s
+  p50 863 ms, p99 1062 ms, 55.3 req/s, failed 0%
+k6 A-P2: 100 VU, 30s
+  p50 947 ms, p99 1367 ms, 99.6 req/s, failed 0%
+## M7 A-P2: 50 VU, 5 min
+k6 A-P2: 50 VU, 5m
+  p50 862 ms, p99 1089 ms, 57.3 req/s, failed 0%
+## M8 A-P2: pgbench
+pgbench A-P2: init -s 10, then -c 10 -T 120
+pod/pgbench created
+  latency average = 888.597 ms
+  tps = 11.204740 (without initial connection time)
+pod "pgbench" deleted from demo namespace
+## A-P1
+placing DB on aws, web app on aws
+deployment.apps/demo-app patched (no change)
+service/demo-app patched (no change)
+statefulset.apps/postgres scaled
+pod/postgres-0 condition met
+persistentvolumeclaim "data-postgres-0" deleted from demo namespace
+statefulset.apps/postgres patched
+statefulset.apps/postgres scaled
+pod/postgres-0 condition met
+deployment.apps/demo-app restarted
+Waiting for deployment spec update to be observed...
+Waiting for deployment "demo-app" rollout to finish: 0 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "demo-app" rollout to finish: 1 old replicas are pending termination...
+deployment "demo-app" successfully rolled out
+  demo-app-6f7977b4b7-c7k4f 1/1 k3s-aws
+  demo-app-6f7977b4b7-f2wz5 1/1 k3s-aws
+  demo-app-6f7977b4b7-vf6ld 1/1 k3s-aws
+  demo-app-f7fbf657c-24zlh 1/1 k3s-aws
+  demo-app-f7fbf657c-hqnmk 1/1 k3s-aws
+  demo-app-f7fbf657c-m4db2 1/1 k3s-aws
+  postgres-0 1/1 k3s-aws
+## M7 A-P1: throughput per VU level (30 s each)
+k6 A-P1: 1 VU, 30s
+  p50 137 ms, p99 155 ms, 7.2 req/s, failed 0%
+k6 A-P1: 5 VU, 30s
+  p50 137 ms, p99 297 ms, 35 req/s, failed 0%
+k6 A-P1: 10 VU, 30s
+  p50 147 ms, p99 198 ms, 66.4 req/s, failed 0%
+k6 A-P1: 25 VU, 30s
+  p50 332 ms, p99 541 ms, 73.7 req/s, failed 0%
+k6 A-P1: 50 VU, 30s
+  p50 638 ms, p99 1170 ms, 74 req/s, failed 0%
+k6 A-P1: 100 VU, 30s
+  p50 1243 ms, p99 2295 ms, 72.8 req/s, failed 0%
+## M7 A-P1: 50 VU, 5 min
+k6 A-P1: 50 VU, 5m
+  p50 648 ms, p99 1202 ms, 73.9 req/s, failed 0%
+## M8 A-P1: pgbench
+pgbench A-P1: init -s 10, then -c 10 -T 120
+pod/pgbench created
+  latency average = 6.601 ms
+  tps = 1459.940455 (without initial connection time)
+pod "pgbench" deleted from demo namespace
+## restore: DB on proxmox, web app on all nodes
+placing DB on proxmox, web app on aws
+deployment.apps/demo-app patched (no change)
+service/demo-app patched (no change)
+statefulset.apps/postgres scaled
+pod/postgres-0 condition met
+persistentvolumeclaim "data-postgres-0" deleted from demo namespace
+statefulset.apps/postgres patched
+statefulset.apps/postgres scaled
+pod/postgres-0 condition met
+deployment.apps/demo-app restarted
+Waiting for deployment "demo-app" rollout to finish: 0 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "demo-app" rollout to finish: 1 old replicas are pending termination...
+deployment "demo-app" successfully rolled out
+  demo-app-6f7977b4b7-c7k4f 1/1 k3s-aws
+  demo-app-6f7977b4b7-f2wz5 1/1 k3s-aws
+  demo-app-6f7977b4b7-vf6ld 1/1 k3s-aws
+  demo-app-7cfb6c8f55-6bnqt 1/1 k3s-aws
+  demo-app-7cfb6c8f55-cxtqb 1/1 k3s-aws
+  demo-app-7cfb6c8f55-lx862 1/1 k3s-aws
+  postgres-0 1/1 k3s-pmx
+deployment.apps/demo-app patched
+service/demo-app patched
+Waiting for deployment "demo-app" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 1 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 2 out of 3 new replicas have been updated...
+Waiting for deployment "demo-app" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "demo-app" rollout to finish: 1 old replicas are pending termination...
+deployment "demo-app" successfully rolled out
+done

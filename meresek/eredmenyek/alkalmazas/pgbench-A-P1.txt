@@ -1,0 +1,39 @@
+dropping old tables...
+NOTICE:  table "pgbench_accounts" does not exist, skipping
+NOTICE:  table "pgbench_branches" does not exist, skipping
+NOTICE:  table "pgbench_history" does not exist, skipping
+NOTICE:  table "pgbench_tellers" does not exist, skipping
+creating tables...
+generating data (client-side)...
+100 of 100 tuples (100%) of pgbench_tellers done (elapsed 0.00 s, remaining 0.00 s)
+1000000 of 1000000 tuples (100%) of pgbench_accounts done (elapsed 0.73 s, remaining 0.00 s)
+vacuuming...
+creating primary keys...
+done in 2.21 s (drop tables 0.00 s, create tables 0.01 s, client-side generate 1.61 s, vacuum 0.13 s, primary keys 0.46 s).
+pgbench (17.12)
+starting vacuum...end.
+progress: 10.0 s, 1447.1 tps, lat 6.206 ms stddev 2.961, 0 failed
+progress: 20.0 s, 1594.0 tps, lat 6.062 ms stddev 2.749, 0 failed
+progress: 30.0 s, 1455.1 tps, lat 6.620 ms stddev 3.300, 0 failed
+progress: 40.0 s, 1450.6 tps, lat 6.632 ms stddev 3.280, 0 failed
+progress: 50.0 s, 1423.5 tps, lat 6.746 ms stddev 3.363, 0 failed
+progress: 60.0 s, 1449.2 tps, lat 6.645 ms stddev 3.835, 0 failed
+progress: 70.0 s, 1465.4 tps, lat 6.561 ms stddev 3.146, 0 failed
+progress: 80.0 s, 1443.6 tps, lat 6.688 ms stddev 3.765, 0 failed
+progress: 90.0 s, 1351.2 tps, lat 7.152 ms stddev 7.037, 0 failed
+progress: 100.0 s, 1462.5 tps, lat 6.602 ms stddev 3.205, 0 failed
+progress: 110.0 s, 1413.6 tps, lat 6.817 ms stddev 3.375, 0 failed
+progress: 120.0 s, 1462.6 tps, lat 6.580 ms stddev 3.175, 0 failed
+transaction type: <builtin: TPC-B (sort of)>
+scaling factor: 10
+query mode: simple
+number of clients: 10
+number of threads: 2
+maximum number of tries: 1
+duration: 120 s
+number of transactions actually processed: 174196
+number of failed transactions: 0 (0.000%)
+latency average = 6.601 ms
+latency stddev = 3.732 ms
+initial connection time = 707.986 ms
+tps = 1459.940455 (without initial connection time)

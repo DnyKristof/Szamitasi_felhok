@@ -89,6 +89,30 @@ resource "aws_vpc_security_group_egress_rule" "all" {
   ip_protocol       = "-1"
 }
 
+locals {
+  aws_benchmark_sources = concat([var.admin_cidr], [for ip in google_compute_instance.gcp[*].network_interface[0].access_config[0].nat_ip : "${ip}/32"])
+}
+
+resource "aws_vpc_security_group_ingress_rule" "benchmark_icmp" {
+  count             = var.benchmark_access ? (var.enable_gcp ? 2 : 1) : 0
+  security_group_id = aws_security_group.k3s.id
+  cidr_ipv4         = local.aws_benchmark_sources[count.index]
+  ip_protocol       = "icmp"
+  from_port         = 8
+  to_port           = -1
+  description       = "Benchmark: ping"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "benchmark_iperf" {
+  count             = var.benchmark_access ? (var.enable_gcp ? 2 : 1) : 0
+  security_group_id = aws_security_group.k3s.id
+  cidr_ipv4         = local.aws_benchmark_sources[count.index]
+  ip_protocol       = "tcp"
+  from_port         = 5201
+  to_port           = 5201
+  description       = "Benchmark: iperf3"
+}
+
 resource "aws_instance" "aws" {
   ami                    = data.aws_ami.ubuntu.id
   instance_type          = var.aws_instance_type
