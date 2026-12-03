@@ -1,0 +1,16 @@
+# Copy to terraform.tfvars (git-ignored)
+admin_cidr = "203.0.113.7/32" # echo "$(curl -s https://checkip.amazonaws.com)/32"
+
+# Oracle Cloud: values from ~/.oci/config
+# enable_oci     = false
+oci_region       = "eu-frankfurt-1" # must be your HOME region
+oci_tenancy_ocid = "ocid1.tenancy.oc1..aaaa..."
+
+# Optional overrides
+# init_node      = "pmx"
+# k3s_version    = "v1.33.5+k3s1"
+# tailscale_tags = ["tag:k3s"]
+# proxmox_vm = {
+#   node_name = "proxmox", vm_id = 320, template_id = 9999, ip = "192.168.1.209/24",
+#   gateway = "192.168.1.1", cores = 4, memory_mb = 8192, disk_size_gb = 64
+# }

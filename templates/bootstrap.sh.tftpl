@@ -1,0 +1,89 @@
+#!/bin/bash
+# Rendered by Terraform; runs once from cloud-init. Log: /var/log/k3s-bootstrap.log
+set -euxo pipefail
+exec > >(tee -a /var/log/k3s-bootstrap.log) 2>&1
+
+export DEBIAN_FRONTEND=noninteractive
+
+# The Proxmox template keeps root on LVM, which cloud-init's growpart does not extend.
+if [ -e /dev/ubuntu-vg/ubuntu-lv ]; then
+  growpart /dev/sda 3 || true
+  pvresize /dev/sda3
+  lvextend -r -l +100%FREE /dev/ubuntu-vg/ubuntu-lv || true
+fi
+
+swapoff -a
+sed -i -E 's/^([^#].*\sswap\s.*)$/# \1/' /etc/fstab
+
+%{ if open_host_firewall ~}
+# Oracle's Ubuntu images ship iptables rules that reject everything except SSH, which breaks
+# kubelet, etcd and pod traffic. The OCI security list is the firewall instead.
+iptables -P INPUT ACCEPT
+iptables -P FORWARD ACCEPT
+iptables -F INPUT
+iptables -F FORWARD
+if command -v netfilter-persistent >/dev/null; then netfilter-persistent save; fi
+%{ endif ~}
+
+#  Tailscale 
+curl -fsSL https://tailscale.com/install.sh | sh
+tailscale up --authkey='${tailscale_auth_key}' --hostname='${hostname}' ${tailscale_args}
+
+NODE_IP=""
+for _ in $(seq 1 60); do
+  if NODE_IP=$(tailscale ip -4 2>/dev/null) && [ -n "$NODE_IP" ]; then break; fi
+  sleep 2
+done
+[ -n "$NODE_IP" ]
+
+%{ if !is_init ~}
+# Wait (up to 1h) for the bootstrap server; its tailnet IP is resolved by its Tailscale hostname.
+INIT_IP=""
+for _ in $(seq 1 360); do
+  if INIT_IP=$(tailscale ip -4 '${init_hostname}' 2>/dev/null) \
+     && curl -sk --max-time 5 -o /dev/null "https://$INIT_IP:6443/cacerts"; then
+    break
+  fi
+  INIT_IP=""
+  sleep 10
+done
+[ -n "$INIT_IP" ]
+%{ endif ~}
+
+#  k3s server (control plane + etcd + worker) 
+mkdir -p /etc/rancher/k3s
+umask 077
+cat > /etc/rancher/k3s/config.yaml <<CONFIG
+token: "${k3s_token}"
+%{ if is_init ~}
+cluster-init: true
+%{ else ~}
+server: "https://$INIT_IP:6443"
+%{ endif ~}
+node-name: "${hostname}"
+node-ip: "$NODE_IP"
+advertise-address: "$NODE_IP"
+flannel-iface: tailscale0
+tls-san:
+  - "$NODE_IP"
+  - "${hostname}"
+node-label:
+  - "cloud=${provider}"
+  - "topology.kubernetes.io/region=${provider}"
+%{ if length(k3s_disable) > 0 ~}
+disable:
+%{ for c in k3s_disable ~}
+  - "${c}"
+%{ endfor ~}
+%{ endif ~}
+CONFIG
+umask 022
+
+systemctl daemon-reload
+curl -sfL https://get.k3s.io | \
+%{ if k3s_version != "" ~}
+  INSTALL_K3S_VERSION='${k3s_version}' \
+%{ else ~}
+  INSTALL_K3S_CHANNEL='${k3s_channel}' \
+%{ endif ~}
+  sh -s - server
