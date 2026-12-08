@@ -65,7 +65,15 @@
   create: (p50: 55.5, p95: 153.8, p99: 252.0),
 )
 
-// --- 4. etcd metrikák (ms) ---------------------------------------------------
+// node-onkénti mediánok (ms), n = 200 / művelet – forrás: meresek/eredmenyek/vezerlosik/api-k3s-*.json
+//  r-leader: RTT az API-szerver node-ja és az etcd leader (PMX) között; fsync: WAL fsync p99 (ms)
+#let api-node = (
+  pmx: (r-leader: 0,     get: 24.2,  list: 30.9,  create: 27.6,  fsync: 12.2),
+  gcp: (r-leader: 22.5,  get: 49.9,  list: 68.5,  create: 55.3,  fsync: 6.5),
+  aws: (r-leader: 119.8, get: 146.3, list: 160.4, create: 151.8, fsync: 7.3),
+)
+
+// --- 4. etcd metrikák (ms)---------------------------------------------------
 //  a leader (PMX) értékei az M4 mérés ablakában; peer RTT: leader → GCP / AWS (2×-es hisztogram-vödrök)
 #let etcd = (wal-fsync-p99: 12.2, commit-p99: 6.6, peer-rtt-p99: "≈101 / ≈405", leader-valtas: 0)
 

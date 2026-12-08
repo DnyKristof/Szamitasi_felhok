@@ -1,7 +1,9 @@
 // ============================================================================
-//  Multi-cloud Kubernetes klaszter – prezentáció (16:9)
+//  Multi-cloud Kubernetes klaszter – prezentáció (16:9, kb. 10 perc)
 //  Fordítás:  typst compile prezentacio.typ
+//  Előadói jegyzet és időbeosztás: eloadas-jegyzet.md
 // ============================================================================
+#import "@preview/cetz:0.5.2"
 #import "adatok.typ": *
 #import "diagramok.typ": *
 
@@ -9,31 +11,40 @@
 #set text(lang: "hu", font: "Noto Sans", size: 17pt, fill: szin.sotet)
 #set par(justify: false, leading: 0.6em)
 #show raw: set text(font: "Fira Code")
-#set list(marker: text(fill: szin.ts)[▸], spacing: 0.75em)
+#set list(marker: text(fill: szin.ts)[▸], spacing: 0.7em)
+
+#let szam(v) = if type(v) == str { v } else { str(v).replace(".", ",") }
 
 #set page(
-  width: 33.867cm, height: 19.05cm, margin: (x: 1.8cm, top: 2.9cm, bottom: 1.7cm),
+  width: 33.867cm, height: 19.05cm, margin: (x: 1.8cm, top: 3.3cm, bottom: 1.6cm),
   header: none,
   footer: context {
     set text(size: 10pt, fill: szin.szurke)
+    let n = counter(page).get().first()
+    let osszes = counter(page).at(<vege>).first()
     grid(columns: (1fr, auto), align: (left + horizon, right + horizon),
       [#text(fill: szin.kek, weight: "bold", meta.cim) #h(0.6em)·#h(0.6em) #meta.szerzok.join(" · ")],
-      box(fill: szin.kek, inset: (x: 8pt, y: 4pt), radius: 3pt, text(fill: white, weight: "bold")[#counter(page).display() / #counter(page).final().first()]),
+      if n <= osszes {
+        box(fill: szin.kek, inset: (x: 8pt, y: 4pt), radius: 3pt, text(fill: white, weight: "bold")[#n / #osszes])
+      },
     )
   },
 )
 
 // --- Diasablonok ---------------------------------------------------------------
-#let fejlec(cim, szakasz: none) = place(top + left, dx: -1.8cm, dy: -2.9cm, block(width: 33.867cm, height: 2.3cm, {
+// A cím egy állítás: a dia egyetlen fő üzenete.
+#let fejlec(cim, szakasz: none) = place(top + left, dx: -1.8cm, dy: -3.3cm, block(width: 33.867cm, height: 2.9cm, {
   place(left + horizon, dx: 1.8cm, {
     if szakasz != none { text(size: 11pt, fill: szin.ts, weight: "bold", tracking: 1.5pt, upper(szakasz)); linebreak() }
-    text(size: 25pt, weight: "bold", cim)
+    v(0.1em)
+    text(size: 26pt, weight: "bold", cim)
   })
+  place(bottom + left, dx: 1.8cm, line(length: 30.27cm, stroke: 0.6pt + szin.racs))
 }))
 
-#let dia(cim, szakasz: none, body) = page({
+#let dia(cim, szakasz: none, kozep: true, body) = page({
   fejlec(cim, szakasz: szakasz)
-  body
+  if kozep { block(width: 100%, height: 100%, align(horizon, body)) } else { body }
 })
 
 #let kartya(cim, szin-k: szin.kek, magassag: auto, body) = block(width: 100%, height: magassag, fill: szin.halvany, radius: 6pt, inset: 14pt,
@@ -44,7 +55,17 @@
     body
   })
 
-#let ures(v) = if v == none { box(fill: szin.halvany, inset: (x: 8pt, y: 2pt), radius: 2pt, text(fill: szin.szurke)[…]) } else if type(v) == str { v } else { str(v).replace(".", ",") }
+// Nagy szám + magyarázat (KPI csempe)
+#let stat(ertek, cimke, szin-k: szin.kek, meret: 30pt) = block(width: 100%, fill: szin.halvany, radius: 6pt,
+  inset: (x: 14pt, y: 12pt), stroke: (left: 4pt + szin-k), {
+    text(size: meret, weight: "bold", fill: szin-k, ertek)
+    linebreak()
+    text(size: 13pt, cimke)
+  })
+
+// Kiemelt tanulság a dia alján
+#let uzenet(body) = block(width: 100%, fill: szin.sotet, radius: 6pt, inset: (x: 16pt, y: 11pt),
+  text(fill: white, size: 15pt, body))
 
 // ============================================================================
 //  1. Címdia
@@ -59,7 +80,6 @@
       v(0.4cm)
       text(size: 16pt, fill: white.darken(20%), meta.alcim)
       v(1fr)
-      v(0.5cm)
       text(size: 16pt, weight: "bold", meta.szerzok.join("  ·  "))
       linebreak()
       text(size: 12pt, fill: white.darken(30%))[#meta.intezmeny · #meta.datum]
@@ -70,265 +90,271 @@
 #counter(page).update(1)
 
 // ============================================================================
-#dia([Motiváció és célkitűzés], szakasz: "Bevezetés")[
-  #grid(columns: (1.1fr, 1fr), gutter: 1.2cm,
+//  2. Kérdés
+// ============================================================================
+#dia([Működhet egy klaszter három felhőn és két kontinensen át?], szakasz: "Motiváció")[
+  #grid(columns: (1.15fr, 1fr), gutter: 1.2cm,
     [
-      - *Multi-cloud:* vendor lock-in elkerülése, rendelkezésre állás, költség, adatszuverenitás @petcu2013multicloud
-      - A Kubernetes klasztereket szinte mindig *egy régión belül* építik – a vezérlősík (etcd/Raft) érzékeny a késleltetésre @ongaro2014raft
-      - *Kérdés:* mi történik, ha három különböző szolgáltató egy-egy VM-jéből építünk *egyetlen* klasztert?
-      - Oktatási és próbakvóták (AWS Academy, Google Cloud kredit) + otthoni Proxmox → szinte költségmentes kapacitás
+      - *Multi-cloud:* kevesebb szolgáltatófüggés, nagyobb rendelkezésre állás @petcu2013multicloud
+      - Az ökölszabály: egy klaszter = *egy régió*, mert az etcd (Raft) minden írása többségi visszaigazolásra vár @ongaro2014raft
+      - Mi ezt szándékosan megszegjük: *Proxmox (otthon) + Google Cloud (Frankfurt) + AWS (Virginia)*
+      - Hallgatói haszna: oktatási kvóták + otthoni szerver = ingyenes kapacitás
+      #v(0.4cm)
+      #uzenet[*Kérdések:* reprodukálhatóan felépíthető-e? Mennyibe kerül a távolság a vezérlősíkban és az alkalmazásban? Mi történik, ha egy node kiesik?]
     ],
-    kartya([Célok], szin-k: szin.ts)[
-      + Irodalmi áttekintés: multi-cloud, k3s, overlay hálózatok
-      + Klaszter Terraformmal: *k3s + Tailscale*, cloud-init
-      + Mérések: hálózat, vezérlősík, alkalmazás, hibatűrés
-      + Webapp + PostgreSQL: az elhelyezés hatása
+    grid(columns: (1fr, 1fr), gutter: 0.5cm, row-gutter: 0.5cm,
+      stat([3], [szolgáltató], szin-k: szin.pmx, meret: 40pt),
+      stat([2], [kontinens], szin-k: szin.gcp, meret: 40pt),
+      stat([1], [klaszter, 1 vezérlősík], szin-k: szin.aws, meret: 40pt),
+      stat([≈ 3 perc], [`terraform apply` → kész klaszter], szin-k: szin.kek, meret: 28pt),
+    ),
+  )
+]
+
+// ============================================================================
+//  3. Háttér
+// ============================================================================
+#dia([Az etcd minden írása a többség visszaigazolására vár], szakasz: "Háttér")[
+  #grid(columns: (1fr, 1.25fr), gutter: 1cm, align: horizon,
+    align(center, scale(190%, reflow: true, topologiak())),
+    [
+      #kartya([Raft: mitől lesz lassú?], szin-k: szin.gcp)[
+        - A *leader* ír, és 3 tagból *2* visszaigazolására vár
+        - A konzisztens olvasás is a leaderen megy át (ReadIndex) @k8sapiconcepts
+        #v(0.2em)
+        #align(center, text(size: 17pt)[$t_"olvasás" gt.eq R_"API→leader" + R_"leader→legközelebbi"$])
+      ]
+      #v(0.35cm)
+      #grid(columns: (1fr, 1fr), gutter: 0.5cm,
+        kartya([k3s @k3sdocs], szin-k: szin.kek)[
+          - beágyazott etcd, 1 bináris
+          - időzítés: *500 / 5000 ms* (etcd: 100 / 1000) @k3ssource
+        ],
+        kartya([Tailscale @tailscale2020nat], szin-k: szin.ts)[
+          - WireGuard mesh, NAT-átjárás
+          - minden node stabil `100.x` címet kap
+        ],
+      )
     ],
   )
 ]
 
 // ============================================================================
-#dia([Háttér: Kubernetes, etcd és Raft], szakasz: "Irodalom")[
-  #grid(columns: (1fr, 1fr, 1fr), gutter: 0.8cm, rows: 11.2cm,
-    kartya([Kubernetes @burns2016borg], szin-k: szin.kek, magassag: 100%)[
-      - *Control plane:* kube-apiserver, etcd, scheduler, controller-manager
-      - *Worker:* kubelet, containerd, kube-proxy, CNI
-      - Minden vezérlőhurok az API szerveren keresztül ír/olvas → API-késleltetés = reakcióidő
-    ],
-    kartya([etcd és Raft @ongaro2014raft], szin-k: szin.gcp, magassag: 100%)[
-      - Leader replikál, *többségi* visszaigazolás után commit
-      - $t_"írás" gt.eq R_"min" + t_"fsync"$
-      - 3 tagból 1 kiesése tolerálható
-      - Írás *és* konzisztens olvasás is a leaderen át (ReadIndex) @k8sapiconcepts
-      - etcd: 100/1000 ms, *k3s: 500/5000 ms* heartbeat/választás @k3ssource
-    ],
-    kartya([Kapcsolódó munkák], szin-k: szin.pmx, magassag: 100%)[
-      - *Multi-cluster:* Karmada, Liqo, KubeFed @karmada @iorio2022liqo
-      - *Stretched cluster:* egy vezérlősík, sok helyszín – ritkán vizsgált
-      - k3s a könnyűsúlyú disztribúciók élmezőnyében @koziolek2023lightweight @bohm2021profiling
-    ],
-  )
-]
-
+//  4. Architektúra
 // ============================================================================
-#dia([k3s és Tailscale], szakasz: "Irodalom")[
-  #grid(columns: (1fr, 1fr), gutter: 1cm, rows: 11.2cm,
-    kartya([k3s – könnyűsúlyú Kubernetes @k3sdocs], szin-k: szin.kek, magassag: 100%)[
-      - Egyetlen ~70 MB-os bináris, CNCF-tanúsított
-      - *kine*: 1 szerver → SQLite; `--cluster-init` → beágyazott etcd
-      - Beépítve: Flannel (VXLAN), CoreDNS, Traefik, local-path
-      - `server` = control plane + worker, `agent` = worker
-      - Új szerver előbb *learner* (nem szavaz), majd előléptetés @etcdlearner
-    ],
-    kartya([Tailscale – WireGuard mesh @donenfeld2017wireguard], szin-k: szin.ts, magassag: 100%)[
-      - WireGuard: Curve25519 + ChaCha20-Poly1305, UDP, kernelszintű
-      - Koordinációs szerver csak kulcsot és végpontot oszt
-      - NAT-átjárás STUN-nal; ha nem megy → *DERP relé* @tailscale2020nat
-      - Stabil `100.x.y.z` cím a `tailscale0`-n → k3s `--node-ip`
-      - MTU 1280 → pod-hálózat 1230 (VXLAN)
-    ],
-  )
-]
-
-// ============================================================================
-#dia([Architektúra: három felhő, három VM], szakasz: "Rendszerterv")[
+#dia([Három szolgáltató, három VM – egy Tailscale-hálózaton], szakasz: "Rendszerterv")[
   #grid(columns: (1.35fr, 1fr), gutter: 0.8cm, align: horizon,
-    align(center, scale(112%, reflow: true, architektura(hossz: 0.82cm))),
+    align(center, scale(118%, reflow: true, architektura(hossz: 0.82cm))),
     {
       set text(size: 14pt)
-      table(columns: (auto, 1fr), stroke: none, inset: 6pt,
+      table(columns: (auto, 1fr), stroke: none, inset: 7pt,
         fill: (_, y) => if calc.odd(y) { szin.halvany } else { white },
         ..csomopontok.map(c => (
           text(weight: "bold", fill: felho-szin(c.id), c.nev),
-          [#c.vm \ #text(size: 11pt, fill: szin.szurke)[#c.hely · #c.arch]],
+          [#c.vm \ #text(size: 11pt, fill: szin.szurke)[#c.hely]],
         )).flatten(),
       )
       v(0.4em)
-      text(size: 13pt)[Ubuntu 24.04 · minden node k3s server · K8s portok csak a `tailscale0`-n · AWS a Learner Lab miatt `us-east-1` → transzatlanti RTT]
+      [- mindhárom node *k3s server*: control plane + etcd + worker
+       - K8s-portok csak a `tailscale0`-n, kívülről zárva
+       - AWS: a Learner Lab csak `us-east-1`-et enged → transzatlanti út]
     },
   )
 ]
 
 // ============================================================================
-#dia([Vezérlősík: 3 × k3s server], szakasz: "Rendszerterv")[
-  #align(center, scale(165%, reflow: true, topologiak()))
-  #v(0.3cm)
-  #align(center)[HA vezérlősík, 1 node kiesését túléli – de minden írás felhőközi Raft-kör.]
-]
-
+//  5. Megvalósítás
 // ============================================================================
-#dia([Infrastruktúra kódként: Terraform], szakasz: "Megvalósítás")[
-  #grid(columns: (1.7fr, 1fr), gutter: 0.6cm, align: horizon,
-    align(center, scale(112%, reflow: true, terraform-felepites())),
+#dia([Egyetlen `terraform apply` kb. 3 perc alatt kész klasztert ad], szakasz: "Megvalósítás")[
+  #grid(columns: (1.6fr, 1fr), gutter: 0.8cm, align: horizon,
+    align(center, scale(115%, reflow: true, terraform-felepites())),
     {
       set text(size: 14pt)
-      kartya([Egy `terraform apply` = teljes klaszter], szin-k: szin.kek)[
-        - 3 provider: `bpg/proxmox`, `hashicorp/aws`, `hashicorp/google` (+ opcionális `oracle/oci`)
-        - Közös `cloud-init.tf`: egy sablonból node-onkénti user data
-        - k3s token: `random_password` – nincs kézi titok
-        - Titkok: `secrets.auto.tfvars` (gitignore, `sensitive`)
-        - Tűzfal: csak SSH (`admin_cidr`) + UDP 41641
-        - ≈ 5–10 perc a 3 Ready node-ig
+      kartya([Infrastruktúra mint kód], szin-k: szin.kek)[
+        - 3 provider egy projektben, platform ki/be egy kapcsolóval
+        - közös cloud-init sablon → Tailscale → k3s
+        - a csatlakozó node-ok megvárják az init node API-ját
+        - titkok: generált token, gitből kizárt `tfvars`
       ]
+      v(0.4cm)
+      grid(columns: (1fr, 1fr), gutter: 0.4cm,
+        stat([#szam(telepites.erőforrás)], [erőforrás], szin-k: szin.pmx, meret: 26pt),
+        stat([#szam(telepites.gcp-ready) perc], [az utolsó node `Ready`], szin-k: szin.aws, meret: 26pt),
+      )
     },
   )
 ]
 
 // ============================================================================
-#dia([Bootstrap: cloud-init → Tailscale → k3s], szakasz: "Megvalósítás")[
-  #align(center, scale(150%, reflow: true, bootstrap-folyamat()))
-  #v(0.5cm)
-  #grid(columns: (1.2fr, 1fr), gutter: 0.8cm,
-    block(fill: rgb("#f6f8fa"), inset: 12pt, radius: 6pt, stroke: (left: 3pt + szin.ts), width: 100%, {
-      set text(size: 10.5pt)
-      ```yaml
-      # /etc/rancher/k3s/config.yaml (bootstrap.sh.tftpl)
-      cluster-init: true            # csak k3s-pmx
-      server: "https://$INIT_IP:6443"  # többi node
-      node-ip: "$NODE_IP"           # tailscale ip -4
-      flannel-iface: tailscale0
-      node-label: ["topology.kubernetes.io/region=${provider}"]
-      disable: ["traefik"]
-      ```
-    }),
-    {
-      set text(size: 13pt)
-      kartya([Platform-sajátosságok], szin-k: szin.gcp)[
-        - *Proxmox:* LVM gyökér → kézi `lvextend`; snippet SSH-n
-        - *GCP:* `europe-west3-a`, e2-medium, user data a `user-data` metaadatban
-        - *AWS Learner Lab:* `us-east-1`, IMDSv2, munkamenet végén leáll
-      ]
-    },
-  )
-]
-
+//  6. Módszertan
 // ============================================================================
-#dia([Üzemeltetés és biztonság], szakasz: "Megvalósítás")[
-  #grid(columns: (1fr, 1fr), gutter: 0.8cm, rows: 10.5cm,
-    kartya([Learner Lab = hibateszt], szin-k: szin.aws, magassag: 100%)[
-      - Munkamenet vége → AWS node leáll
-      - A többség megmarad (PMX + GCP)
-      - Lemezen lévő állapot → automatikus visszacsatlakozás
-    ],
-    kartya([Titkok], szin-k: szin.gcp, magassag: 100%)[
-      - Tailscale-kulcs + k3s token a user data-ban és a state-ben
-      - Lejáró auth kulcs, védett state
-      - cloud-init csak első indításkor fut → node csere
-    ],
-  )
-]
-
-// ============================================================================
-#dia([Tesztalkalmazás és mérési módszertan], szakasz: "Módszertan")[
-  #align(center, scale(150%, reflow: true, meresi-folyamat()))
-  #v(0.6cm)
+#dia([Négy szinten mértünk: hálózat, vezérlősík, alkalmazás, hibatűrés], szakasz: "Módszertan")[
+  #align(center, scale(175%, reflow: true, meresi-folyamat()))
+  #v(0.8cm)
   #grid(columns: (1fr, 1fr), gutter: 1cm,
-    kartya([Alkalmazás], szin-k: szin.aws)[
-      - *webapp:* Python `http.server`, 3 replika, `/metrics`
-      - *db:* PostgreSQL 17 StatefulSet, local-path PV
-      - *P1:* web + DB ugyanazon node-on (AWS)
-      - *P2:* web AWS-en, DB a Proxmoxon
+    kartya([Mérések (M0–M9)], szin-k: szin.kek)[
+      - `ping`, `iperf3`, `tailscale ping` – overlay és publikus IP
+      - API: 200 GET / LIST / CREATE node-onként; etcd-metrikák
+      - k6 (1–100 VU) @k6docs és `pgbench`; leader node leállítása
+      - percentilisek (p50/p95/p99), a leader helye rögzítve
     ],
-    kartya([Eszközök], szin-k: szin.kek)[
-      - `ping`, `mtr`, `iperf3`, `tailscale ping`
-      - Prometheus: `apiserver_request_duration_seconds`, etcd metrikák
-      - k6 (1–100 VU) @k6docs, `pgbench`
-      - 3 ismétlés, p50 / p95 / p99
+    kartya([Tesztalkalmazás: webapp + PostgreSQL], szin-k: szin.aws)[
+      - *P1:* webapp és adatbázis is az AWS node-on
+      - *P2:* webapp az AWS-en, adatbázis a Proxmoxon (Európában)
+      - kérésenként új DB-kapcsolat + 1 `INSERT`
     ],
   )
 ]
 
 // ============================================================================
-#dia([Hálózat: késleltetés, jitter, áteresztés], szakasz: "Eredmények")[
-  #grid(columns: (1fr, 1.6fr), gutter: 1cm, align: horizon,
-    align(center, scale(150%, reflow: true, rtt-hoterkep(rtt, hossz: 0.75cm))),
-    scale(145%, reflow: true, vonaldiagram(
+//  7. Hálózat
+// ============================================================================
+#dia([A késleltetés nagy, de kiszámítható], szakasz: "Eredmények · hálózat")[
+  #grid(columns: (1fr, 1.7fr), gutter: 1cm, align: horizon,
+    align(center, scale(150%, reflow: true, rtt-hoterkep(rtt, hossz: 0.85cm))),
+    scale(140%, reflow: true, vonaldiagram(
       (("PMX – GCP"): iperf-idosor.at("pmx-gcp"), ("PMX – AWS"): iperf-idosor.at("pmx-aws"), ("GCP – AWS"): iperf-idosor.at("gcp-aws")),
       x: range(1, 31), x-lepes: 5, jelmagyarazat-koz: 3,
-      x-cimke: [idő (s) – iperf3, overlay], y-cimke: [áteresztés (Mbit/s)], w: 11, h: 4.4, hossz: 0.7cm)),
+      x-cimke: [idő (s) – iperf3 a Tailscale overlay-en], y-cimke: [Mbit/s], w: 11.5, h: 5.2, hossz: 0.72cm)),
   )
-  #v(0.3cm)
-  #set text(size: 14pt)
-  #grid(columns: (1fr, 1fr, 1fr), gutter: 0.6cm,
-    ..(("pmx-gcp", "PMX ↔ GCP"), ("pmx-aws", "PMX ↔ AWS"), ("gcp-aws", "GCP ↔ AWS")).map(((k, n)) =>
-      block(fill: szin.halvany, radius: 5pt, inset: 10pt, width: 100%)[
-        *#n* \ RTT #ures(rtt.at(k).avg) ms · jitter #ures(rtt.at(k).jitter) ms \
-        iperf3 #ures(iperf.at(k).overlay) Mbit/s · #ures(kapcsolat.at(k))
-      ]),
+  #v(0.5cm)
+  #grid(columns: (1fr, 1fr, 1fr, 1fr), gutter: 0.5cm,
+    stat([22–120 ms], [RTT Európán belül / az óceánon át], szin-k: szin.kek, meret: 24pt),
+    stat([< 1 ms], [jitter, 0% csomagvesztés], szin-k: szin.pmx, meret: 24pt),
+    stat([3 / 3], [közvetlen WireGuard-kapcsolat, nincs relé], szin-k: szin.ts, meret: 24pt),
+    stat([2–17%], [az overlay ára az áteresztésben], szin-k: szin.aws, meret: 24pt),
   )
 ]
 
 // ============================================================================
-#dia([Vezérlősík: Kubernetes API késleltetés], szakasz: "Eredmények")[
-  #let api-ertekek = ("get", "list", "create").map(m => (api.at(m).p50, api.at(m).p95, api.at(m).p99))
-  #grid(columns: (1.7fr, 1fr), gutter: 1cm, align: horizon,
-    scale(150%, reflow: true, oszlopdiagram(("GET pod", "LIST pods", "CREATE pod"), ("p50", "p95", "p99"), api-ertekek,
-      y-cimke: [késleltetés (ms)], w: 16, h: 7.5, hossz: 0.66cm)),
-    kartya([etcd], szin-k: szin.gcp)[
-      WAL fsync p99: #ures(etcd.wal-fsync-p99) ms \
-      commit p99: #ures(etcd.commit-p99) ms \
-      peer RTT p99: #ures(etcd.peer-rtt-p99) ms \
-      leader-váltás: #ures(etcd.leader-valtas)
-      #v(0.6em)
-      #text(size: 12pt, fill: szin.szurke)[Várakozás: CREATE és GET is ≥ 1 PMX–GCP RTT; az AWS API-szerverén vagy AWS-leaderrel ≥ 1 transzatlanti RTT.]
-    ],
-  )
-]
-
+//  8. Vezérlősík
 // ============================================================================
-#dia([Alkalmazás: webapp + PostgreSQL], szakasz: "Eredmények")[
-  #let esetek = ("P1", "P2")
-  #grid(columns: (1fr, 1fr), gutter: 1cm, align: horizon,
-    scale(150%, reflow: true, oszlopdiagram(esetek, ("p50", "p95", "p99"), esetek.map(e => (http.at(e).p50, http.at(e).p95, http.at(e).p99)),
-      y-cimke: [válaszidő (ms)], w: 12, h: 7, hossz: 0.66cm, szinek: (szin.pmx, szin.kek, szin.gcp))),
-    scale(150%, reflow: true, vonaldiagram(skala, x: vu-szintek, x-cimke: [VU (log)], y-cimke: [req/s], log-x: true, w: 12, h: 7, hossz: 0.66cm)),
+#dia([A leader helye dönt, nem a leglassabb tag], szakasz: "Eredmények · vezérlősík")[
+  #grid(columns: (1.5fr, 1fr), gutter: 1cm, align: horizon,
+    scale(150%, reflow: true, oszlopdiagram(("PMX (leader)", "GCP (+22 ms)", "AWS (+120 ms)"), ("GET", "LIST", "CREATE"),
+      ("pmx", "gcp", "aws").map(k => (api-node.at(k).get, api-node.at(k).list, api-node.at(k).create)),
+      y-cimke: [medián (ms)], w: 12, h: 7.2, hossz: 0.68cm)),
+    {
+      kartya([Modell vs. mérés (GET medián)], szin-k: szin.gcp)[
+        #set text(size: 14pt)
+        #table(columns: (1fr, auto, auto), stroke: none, inset: 5pt,
+          table.header[*API-szerver*][*becslés*][*mért*],
+          [PMX (leader)], [22,5], [*24,2*],
+          [GCP], [45,0], [*49,9*],
+          [AWS], [142,3], [*146,3*],
+        )
+        #text(size: 12pt, fill: szin.szurke)[becslés: RTT-k összege, ms – 10%-on belül]
+      ]
+      v(0.4cm)
+      set text(size: 14pt)
+      [- *0 leader-váltás* – a k3s időzítése elég türelmes
+       - a többséget a 2 európai tag adja → az AWS nem lassítja a commitot]
+    },
   )
   #v(0.2cm)
-  #align(center, text(size: 14pt)[pgbench: P1 #ures(pgbench.P1.tps) TPS · P2 #ures(pgbench.P2.tps) TPS #h(1em) | #h(1em) $Delta t approx n_"SQL" dot R_"AWS–PMX"$])
+  #uzenet[Javaslat: a leader legyen Európában (`etcdctl move-leader`), a kliensek közeli API-szervert használjanak.]
 ]
 
 // ============================================================================
-#dia([Hibatűrés: a Proxmox node leállítása], szakasz: "Eredmények")[
-  #grid(columns: (1.4fr, 1fr), gutter: 1cm, align: horizon,
-    scale(150%, reflow: true, oszlopdiagram(("API kiesés", "NotReady", "pod újraindulás"), ("idő a leállítástól",),
-      (
-        (failover.api-kiesés,),
-        (failover.node-notready,),
-        (failover.pod-ujraindulas,),
-      ), y-cimke: [idő (s)], w: 14, h: 7.5, hossz: 0.66cm, szinek: (szin.kek,), szellem-max: 60)),
-    [
-      - A maradék 2 etcd-tag többséget alkot; a leader kiesése után új választás ≥ 5 s után (k3s)
-      - A node-hiba észlelése és a pod-kiszorítás határozza meg az alkalmazás kiesését
-      - A `local-path` kötet node-hoz kötött → DB failoverhez replikáció kell
-    ],
+//  9. Alkalmazás
+// ============================================================================
+#dia([Felhőközi adatbázis: 130-szor kevesebb tranzakció], szakasz: "Eredmények · alkalmazás")[
+  #grid(columns: (1fr, 1.5fr), gutter: 1cm, align: horizon,
+    {
+      stat([#szam(calc.round(pgbench.P1.tps)) TPS], [P1 – adatbázis helyben (#szam(pgbench.P1.lat) ms)], szin-k: szin.pmx, meret: 30pt)
+      v(0.3cm)
+      stat([#szam(pgbench.P2.tps) TPS], [P2 – adatbázis az óceán túloldalán (#szam(pgbench.P2.lat) ms)], szin-k: szin.gcp, meret: 30pt)
+      v(0.3cm)
+      set text(size: 14pt)
+      [Egy tranzakció = 7 egymás utáni SQL-kör: \ 7 × 119,8 ms ≈ *839 ms* (mért: 889 ms)]
+    },
+    {
+      scale(140%, reflow: true, vonaldiagram(skala, x: vu-szintek, x-cimke: [párhuzamos felhasználók (VU, log skála)], y-cimke: [req/s (k6)], log-x: true, w: 12, h: 5.6, hossz: 0.66cm))
+      v(0.3cm)
+      set text(size: 14pt)
+      [P1 a `t3.medium` 2 vCPU-ján telítődik, P2 csak a hálózatra vár.]
+    },
+  )
+  #v(0.3cm)
+  #uzenet[*Meglepetés:* P1-ben is 137 ms a medián, mert az egyetlen CoreDNS a Proxmoxon fut – minden névfeloldás átkel az óceánon.]
+]
+
+// ============================================================================
+//  10. Hibatűrés
+// ============================================================================
+#let idovonal() = cetz.canvas(length: 1cm, {
+  import cetz.draw: *
+  let w = 27.5
+  let px(t) = t / 125 * w
+  // sávok
+  rect((px(1.0), 1.1), (px(6.2), 1.9), fill: szin.gcp, stroke: none)
+  content((px(6.2) + 0.25, 1.5), text(size: 12pt, fill: szin.gcp, weight: "bold")[etcd: nincs írás (5,2 s)], anchor: "west")
+  rect((px(0), -0.1), (px(118), 0.7), fill: szin.aws.lighten(55%), stroke: none)
+  content((px(59), 0.3), text(size: 12pt, fill: szin.sotet, weight: "bold")[a tesztpod nem fut (118 s)])
+  // tengely
+  line((0, -0.6), (w, -0.6), stroke: 1.2pt + szin.sotet, mark: (end: "stealth", fill: szin.sotet))
+  for t in (0, 20, 40, 60, 80, 100, 120) {
+    line((px(t), -0.5), (px(t), -0.7), stroke: 0.8pt + szin.sotet)
+    content((px(t), -1.0), text(size: 11pt, fill: szin.szurke)[#t s])
+  }
+  // események
+  let esemenyek = (
+    (0, "leállítás", szin.sotet),
+    (6.2, "új leader (GCP)\nírás újra OK", szin.gcp),
+    (83.5, "node NotReady", szin.kek),
+    (118, "pod Ready\nmásik node-on", szin.pmx),
+  )
+  for (i, (t, l, c)) in esemenyek.enumerate() {
+    line((px(t), -0.6), (px(t), -1.6), stroke: (paint: c, thickness: 1.2pt, dash: "dashed"))
+    circle((px(t), -0.6), radius: 0.16, fill: c, stroke: white + 1pt)
+    let (pos, anc) = if i == 0 { ((px(t) - 0.15, -1.9), "east") } else if i == 1 { ((px(t) + 0.15, -1.9), "west") } else { ((px(t), -2.4), "center") }
+    content(pos, anchor: anc, align(if anc == "east" { right } else if anc == "west" { left } else { center }, text(size: 12pt, weight: "bold", fill: c, l)))
+  }
+})
+
+#dia([A vezérlősík 6 s, az alkalmazás 2 perc alatt áll helyre], szakasz: "Eredmények · hibatűrés")[
+  #text(size: 15pt)[A Proxmox node (az etcd leadere) hirtelen leállítása – `qm stop`, mintha kihúznánk a tápkábelt.]
+  #v(0.5cm)
+  #align(center, idovonal())
+  #v(0.6cm)
+  #grid(columns: (1fr, 1fr, 1fr), gutter: 0.5cm,
+    kartya([etcd], szin-k: szin.gcp)[A k3s 5 s-os választási időkorlátja után a maradék két tag új leadert választ.],
+    kartya([Kubernetes], szin-k: szin.kek)[A node-hiba észlelése és a pod kiszorítása lassú – ez határozza meg a kiesést.],
+    kartya([Adat], szin-k: szin.aws)[A `local-path` kötetű adatbázis nem költözhet: replikáció nélkül a node kiesése adatkiesés.],
   )
 ]
 
 // ============================================================================
-#dia([Összegzés], szakasz: "Konklúzió")[
-  #grid(columns: (1fr, 1fr), gutter: 0.8cm, rows: (5.2cm, 5.2cm), row-gutter: 0.6cm,
-    kartya([Működik], szin-k: szin.pmx, magassag: 100%)[NAT, eltérő hálózat- és tűzfalmodellek, laborkorlátok – kódként leírva, egy `terraform apply` ≈ 5–10 perc.],
-    kartya([A hálózat dönt], szin-k: szin.kek, magassag: 100%)[Felhőközi RTT #ures(rtt.at("pmx-gcp").avg)–#ures(rtt.at("pmx-aws").avg) ms, jitter < 1 ms – nagy, de kiszámítható késleltetés a vezérlősíkban és a válaszidőben.],
-    kartya([Gyors vezérlősík-helyreállás], szin-k: szin.gcp, magassag: 100%)[Leader kiesése után #ures(failover.api-kiesés) s múlva újra van írás – a pod áthelyezése #ures(failover.pod-ujraindulas) s.],
-    kartya([Az elhelyezés dönt], szin-k: szin.aws, magassag: 100%)[Web + DB egy felhőben: pgbench #ures(pgbench.P2.lat) → #ures(pgbench.P1.lat) ms. Nagy léptékben: föderáció (Karmada, Liqo).],
+//  11. Összegzés
+// ============================================================================
+#dia([Működik – ha tudjuk, mi hol fut], szakasz: "Összegzés")[
+  #grid(columns: (1fr, 1fr), gutter: 0.8cm, rows: (4.6cm, 4.6cm), row-gutter: 0.5cm,
+    kartya([Reprodukálható], szin-k: szin.pmx, magassag: 100%)[NAT, eltérő felhőmodellek, laborkorlátok – kódként leírva, egy `terraform apply`, kb. 3 perc.],
+    kartya([A hálózat kiszámítható], szin-k: szin.kek, magassag: 100%)[22–120 ms RTT, 1 ms alatti jitter; az egyszerű RTT-modell 10%-on belül jósolja a késleltetést.],
+    kartya([A leader helye dönt], szin-k: szin.gcp, magassag: 100%)[API 24 ms a leaderen, 146 ms az óceán túloldalán. Leader-váltás nem volt; kiesésnél 6 s alatt új leader.],
+    kartya([Az elhelyezés dönt], szin-k: szin.aws, magassag: 100%)[Az összetartozó komponensek (app, DB, DNS) egy felhőbe valók: különben 130× lassulás.],
   )
+  #v(0.5cm)
+  #uzenet[Kis léptékben a kifeszített klaszter egyszerű és működik; sok régió és szigorú késleltetési igény esetén a föderáció (Karmada, Liqo) a jobb út @karmada @iorio2022liqo.]
 ]
 
+// ============================================================================
+//  12. Zárás
 // ============================================================================
 #page(footer: none, fill: szin.sotet, margin: 2cm, {
   set text(fill: white)
   align(center + horizon, {
     text(size: 44pt, weight: "bold")[Köszönjük a figyelmet!]
     v(0.4cm)
-    text(size: 18pt, fill: white.darken(25%))[Kérdések?]
-    v(1cm)
-    v(1cm)
+    text(size: 20pt, fill: white.darken(25%))[Kérdések?]
+    v(1.6cm)
     text(size: 16pt, weight: "bold", meta.szerzok.join("  ·  "))
   })
+  [#metadata(none) <vege>]
 })
 
-// --- Irodalom ------------------------------------------------------------------
-#dia([Hivatkozások])[
+// --- Tartalék: irodalom (kérdésekhez) -----------------------------------------
+#dia([Hivatkozások], szakasz: "Tartalék", kozep: false)[
   #set text(size: 11pt)
   #columns(2, bibliography("hivatkozasok.bib", title: none, style: "ieee"))
 ]
